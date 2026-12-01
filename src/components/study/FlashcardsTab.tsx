@@ -186,6 +186,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
   const [showAllSets, setShowAllSets] = useState(false);
   const [savingCard, setSavingCard] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sessionReviewed, setSessionReviewed] = useState(0);
 
   // Set rename state
@@ -293,6 +294,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
       setCardIndex(0);
       setFlipped(false);
       setFeedback(null);
+      setErrorMsg(null);
       setSessionReviewed(0);
       setRenamingSet(false);
       setEditingCardMode('none');
@@ -368,6 +370,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
 
     setSavingCard(true);
     setFeedback(null);
+    setErrorMsg(null);
     stop();
     try {
       const sm2 = computeNextSM2Review(activeItem.card, rating);
@@ -441,6 +444,10 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
       setSessionQueueKeys(nextQueue);
       setCardIndex(nextIdx);
       setFlipped(false);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not save your flashcard rating. Please try again.'
+      );
     } finally {
       setSavingCard(false);
     }
@@ -450,9 +457,16 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
     e.preventDefault();
     const trimmed = setTitleDraft.trim();
     if (!trimmed) return;
-    await renameStudySet(activeSet.id, trimmed);
-    setRenamingSet(false);
-    setFeedback(`Renamed study set to "${trimmed}".`);
+    setErrorMsg(null);
+    try {
+      await renameStudySet(activeSet.id, trimmed);
+      setRenamingSet(false);
+      setFeedback(`Renamed study set to "${trimmed}".`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not rename study set. Please try again.'
+      );
+    }
   };
 
   const openAddCard = () => {
@@ -480,6 +494,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
         : activeSet;
 
     setSavingCard(true);
+    setErrorMsg(null);
     try {
       if (editingCardMode === 'add') {
         const now = Date.now();
@@ -510,6 +525,10 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
       }
       setEditingCardMode('none');
       setFlipped(false);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not save flashcard changes. Please try again.'
+      );
     } finally {
       setSavingCard(false);
     }
@@ -523,6 +542,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
       return;
     }
     setSavingCard(true);
+    setErrorMsg(null);
     try {
       const updated = targetSet.flashcards.filter((c) => c.id !== activeItem.card.id);
       await updateStudySetFlashcards(targetSet.id, updated);
@@ -530,6 +550,10 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
       setCardIndex((prev) => Math.max(0, prev - 1));
       setFlipped(false);
       setFeedback('Removed flashcard.');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not remove flashcard. Please try again.'
+      );
     } finally {
       setSavingCard(false);
     }
@@ -705,6 +729,11 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
           {feedback}
         </AlertBanner>
       )}
+      {errorMsg && (
+        <AlertBanner tone="error" title="Flashcard Notice">
+          {errorMsg}
+        </AlertBanner>
+      )}
 
       {viewMode === 'sets' ? (
         <div key="sets" className="animate-enter space-y-4">
@@ -771,7 +800,12 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                       aria-label={`Delete ${set.title}`}
                       icon={<Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />}
                       onClick={() => {
-                        void deleteStudySet(set.id);
+                        setErrorMsg(null);
+                        void deleteStudySet(set.id).catch((err) => {
+                          setErrorMsg(
+                            err instanceof Error ? err.message : 'Could not delete study set.'
+                          );
+                        });
                       }}
                     >
                       Delete
@@ -812,7 +846,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                   aria-label="Natural voice"
                   value={voice}
                   onChange={(e) => setVoice(e.target.value as NaturalVoiceName)}
-                  className="min-h-[40px] max-w-full min-w-0 flex-1 sm:flex-initial rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 text-xs font-semibold text-slate-800 dark:text-neutral-200"
+                  className="min-h-[40px] w-full sm:w-auto max-w-full min-w-0 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 text-xs font-semibold text-slate-800 dark:text-neutral-200"
                 >
                   {NATURAL_VOICE_OPTIONS.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -979,7 +1013,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
             </Card>
           ) : (
             <div className="space-y-4">
-              <div className="flip-perspective">
+              <div className="flip-perspective w-full min-w-0 max-w-full overflow-hidden">
                 <div
                   role="button"
                   tabIndex={0}

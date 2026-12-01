@@ -251,7 +251,8 @@ interface MathTextProps {
 }
 
 export const MathText: React.FC<MathTextProps> = ({ text, className = '' }) => {
-  const prepared = preprocessMarkdownMath(text);
+  const safeText = typeof text === 'string' ? text : '';
+  const prepared = preprocessMarkdownMath(safeText);
   const lines = prepared.split('\n');
 
   return (
@@ -330,7 +331,8 @@ export const MathInline: React.FC<{ text: string; className?: string }> = ({
   text,
   className = '',
 }) => {
-  const segments = splitMathSegments(text);
+  const safeText = typeof text === 'string' ? text : '';
+  const segments = splitMathSegments(safeText);
   return (
     <span className={`min-w-0 max-w-full break-words ${className}`}>
       {segments.map((seg, idx) => {

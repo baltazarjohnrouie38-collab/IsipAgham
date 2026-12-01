@@ -415,7 +415,7 @@ export const ProfilePage: React.FC = () => {
                   autoFocus
                   aria-label="New username"
                   placeholder="Enter username (2–24 chars)"
-                  className="min-h-[40px] flex-1 min-w-[160px] rounded-xl border border-blue-400 dark:border-blue-500 bg-white dark:bg-neutral-950 px-3 text-base sm:text-sm font-semibold text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="min-h-[40px] min-w-0 w-full min-[420px]:w-auto min-[420px]:flex-1 rounded-xl border border-blue-400 dark:border-blue-500 bg-white dark:bg-neutral-950 px-3 text-base sm:text-sm font-semibold text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
                 <Button type="submit" size="sm" loading={savingHeroName}>
                   Save
@@ -860,8 +860,8 @@ export const ProfilePage: React.FC = () => {
                 Appearance &amp; Phone Home Screen
               </h2>
 
-              <div className="flex items-center justify-between gap-4 py-2 border-b border-stone-200 dark:border-neutral-800">
-                <div>
+              <div className="flex flex-col min-[400px]:flex-row min-[400px]:items-center justify-between gap-3 sm:gap-4 py-2 border-b border-stone-200 dark:border-neutral-800">
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Dark Mode</p>
                   <p className="text-xs text-slate-500 dark:text-neutral-400">
                     Saved to your account across devices.
@@ -870,6 +870,7 @@ export const ProfilePage: React.FC = () => {
                 <Button
                   variant="outline"
                   size="sm"
+                  className="shrink-0 self-start min-[400px]:self-auto"
                   icon={darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                   onClick={handleToggleDark}
                 >
@@ -877,8 +878,8 @@ export const ProfilePage: React.FC = () => {
                 </Button>
               </div>
 
-              <div className="flex items-center justify-between gap-4 py-2 border-b border-stone-200 dark:border-neutral-800">
-                <div>
+              <div className="flex flex-col min-[400px]:flex-row min-[400px]:items-center justify-between gap-3 sm:gap-4 py-2 border-b border-stone-200 dark:border-neutral-800">
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
                     Click Sound Effects
                   </p>
@@ -889,6 +890,7 @@ export const ProfilePage: React.FC = () => {
                 <Button
                   variant={soundEnabled ? 'primary' : 'outline'}
                   size="sm"
+                  className="shrink-0 self-start min-[400px]:self-auto"
                   icon={soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
                   onClick={toggleSound}
                 >
@@ -944,7 +946,7 @@ export const ProfilePage: React.FC = () => {
               )}
 
               <p className="text-sm text-slate-600 dark:text-neutral-400 leading-relaxed">
-                IsipAgham can be added to your Android or iPhone home screen for full-screen app launch. An active internet connection is required (no offline mode).
+                IsipAgham can be added to your Android or iPhone home screen for full-screen app launch. Core Physics 1–3 lessons and Quick Formulas remain cached for offline review; cloud sync, file extraction, and AI Tutor require an internet connection.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">

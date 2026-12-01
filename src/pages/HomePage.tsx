@@ -198,34 +198,34 @@ export const HomePage: React.FC = () => {
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2 sm:gap-2.5 w-full max-w-md sm:max-w-none">
           <Link
             to="/lessons"
-            className="liquid-btn-primary min-h-[44px] px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-2 transition-[transform,filter] duration-200 whitespace-nowrap shrink-0"
+            className="liquid-btn-primary min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,filter] duration-200 whitespace-nowrap shrink-0"
           >
             <LessonsGraphicIcon className="h-5 w-5 shrink-0" />
-            <span>{ALL_LESSONS.length} Lessons</span>
+            <span className="truncate">{ALL_LESSONS.length} Lessons</span>
           </Link>
 
           <Link
             to="/study?tab=materials"
-            className="liquid-btn-outline min-h-[44px] px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-2 transition-[transform,background-color,border-color] duration-200 whitespace-nowrap shrink-0"
+            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-200 whitespace-nowrap shrink-0"
           >
             <UploadGraphicIcon className="h-5 w-5 shrink-0" />
-            <span>Upload File</span>
+            <span className="truncate">Upload File</span>
           </Link>
 
           <Link
             to="/study?tab=materials&mode=text"
-            className="liquid-btn-outline min-h-[44px] px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-2 transition-[transform,background-color,border-color] duration-200 whitespace-nowrap shrink-0"
+            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-200 whitespace-nowrap shrink-0"
           >
             <NotesGraphicIcon className="h-5 w-5 shrink-0" />
-            <span>Paste Notes</span>
+            <span className="truncate">Paste Notes</span>
           </Link>
 
           <Link
             to="/visualizer"
-            className="liquid-btn-outline min-h-[44px] px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-2 transition-[transform,background-color,border-color] duration-200 whitespace-nowrap shrink-0"
+            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-200 whitespace-nowrap shrink-0"
           >
             <VisualizerGraphicIcon className="h-5 w-5 shrink-0" />
-            <span>3D Visualizer</span>
+            <span className="truncate">3D Visualizer</span>
           </Link>
         </div>
       </section>
@@ -304,7 +304,7 @@ export const HomePage: React.FC = () => {
 
         <Card padding="sm" className="space-y-1.5 min-w-0">
           <p className="text-xs font-semibold text-slate-500 dark:text-neutral-400 truncate">Lessons &amp; XP</p>
-          <p className="font-display text-lg min-[400px]:text-xl sm:text-2xl font-bold text-slate-900 dark:text-neutral-100 tabular-nums leading-tight">
+          <p className="font-display text-base min-[380px]:text-xl sm:text-2xl font-bold text-slate-900 dark:text-neutral-100 tabular-nums leading-tight break-words">
             {completedLessons.length}/{ALL_LESSONS.length} · {profile?.xp ?? 0} XP
           </p>
         </Card>
@@ -412,7 +412,7 @@ export const HomePage: React.FC = () => {
               size="lg"
               className="ring-4 ring-blue-50 dark:ring-neutral-800"
             />
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0 flex-1">
               <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-400">
                 <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Daily Physics Challenge</span>
@@ -548,7 +548,7 @@ export const HomePage: React.FC = () => {
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/60 dark:bg-emerald-950/25 px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/60 dark:bg-emerald-950/25 px-3 py-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   Active on Global Leaderboard

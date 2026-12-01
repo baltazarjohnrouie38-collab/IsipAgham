@@ -311,7 +311,7 @@ export const AiTutorPage: React.FC = () => {
                 aria-label="Tutor reading voice"
                 value={voice}
                 onChange={(e) => setVoice(e.target.value as NaturalVoiceName)}
-                className="min-h-[44px] max-w-full min-w-0 flex-1 sm:flex-initial rounded-xl border border-stone-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-3 text-xs sm:text-sm font-semibold text-slate-700 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="min-h-[44px] w-full sm:w-auto sm:min-w-[170px] max-w-full min-w-0 rounded-xl border border-stone-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-3 text-xs sm:text-sm font-semibold text-slate-700 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-blue-600"
               >
                 {NATURAL_VOICE_OPTIONS.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -325,7 +325,7 @@ export const AiTutorPage: React.FC = () => {
               type="button"
               onClick={() => setSimpleMode((v) => !v)}
               aria-pressed={simpleMode}
-              className={`min-h-[44px] px-4 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              className={`min-h-[44px] w-full sm:w-auto justify-center whitespace-nowrap px-4 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
                 simpleMode
                   ? 'bg-blue-700 text-white border-blue-700 dark:bg-blue-600 dark:border-blue-600'
                   : 'bg-white dark:bg-neutral-900 text-slate-700 dark:text-neutral-200 border-stone-200 dark:border-neutral-700 hover:bg-stone-50 dark:hover:bg-neutral-800'
@@ -437,7 +437,7 @@ export const AiTutorPage: React.FC = () => {
                     type="button"
                     disabled={sending || !isOnline}
                     onClick={() => void handleSend(item.text)}
-                    className="text-left rounded-[18px] border border-white/75 dark:border-white/12 bg-white/60 dark:bg-white/6 backdrop-blur-md hover:border-[#007AFF]/50 dark:hover:border-[#4DA3FF]/50 hover:bg-white/80 dark:hover:bg-white/10 p-3.5 transition-all cursor-pointer disabled:opacity-50 min-h-[44px]"
+                    className="min-w-0 text-left rounded-[18px] border border-white/75 dark:border-white/12 bg-white/60 dark:bg-white/6 backdrop-blur-md hover:border-[#007AFF]/50 dark:hover:border-[#4DA3FF]/50 hover:bg-white/80 dark:hover:bg-white/10 p-3.5 transition-all cursor-pointer disabled:opacity-50 min-h-[44px]"
                   >
                     <p className="text-xs font-semibold text-[#007AFF] dark:text-[#4DA3FF] mb-1 flex items-center gap-1.5">
                       <Atom className="h-3.5 w-3.5" aria-hidden="true" />
@@ -468,7 +468,7 @@ export const AiTutorPage: React.FC = () => {
                         : 'bg-white/75 dark:bg-white/10 text-slate-900 dark:text-slate-100 border border-white/80 dark:border-white/12 backdrop-blur-md rounded-bl-[6px]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
                       <span
                         className={`text-xs font-semibold ${
                           isUser ? 'text-blue-100' : 'text-slate-600 dark:text-slate-400'
@@ -478,7 +478,7 @@ export const AiTutorPage: React.FC = () => {
                       </span>
                       {msg.materialTitle && (
                         <span
-                          className={`text-xs truncate max-w-[190px] ${
+                          className={`text-xs truncate max-w-full ${
                             isUser ? 'text-blue-100' : 'text-slate-500 dark:text-slate-400'
                           }`}
                         >
@@ -497,7 +497,7 @@ export const AiTutorPage: React.FC = () => {
                     />
 
                     {!isUser && (
-                      <div className="pt-1.5 flex items-center justify-between gap-2 border-t border-slate-200/70 dark:border-white/10">
+                      <div className="pt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 dark:border-white/10">
                         <span className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
                           <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           Verify with your teacher

@@ -280,7 +280,7 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
             onWheel={handleWheel}
-            className={`relative w-60 h-60 rounded-2xl overflow-hidden border border-stone-200 dark:border-neutral-700 bg-stone-100 dark:bg-neutral-900 select-none touch-none ${
+            className={`relative w-52 h-52 min-[360px]:w-60 min-[360px]:h-60 rounded-2xl overflow-hidden border border-stone-200 dark:border-neutral-700 bg-stone-100 dark:bg-neutral-900 select-none touch-none ${
               isDragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
             aria-label="Profile photo crop area. Drag to reposition."
@@ -292,7 +292,7 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
             ) : (
               <canvas
                 ref={canvasRef}
-                className="w-60 h-60 block pointer-events-none"
+                className="w-full h-full block pointer-events-none"
               />
             )}
 
@@ -301,7 +301,7 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
               className="pointer-events-none absolute inset-0 flex items-center justify-center"
               aria-hidden="true"
             >
-              <div className="w-60 h-60 rounded-full border-2 border-white/90 shadow-[0_0_0_999px_rgba(15,23,42,0.42)]" />
+              <div className="w-full h-full rounded-full border-2 border-white/90 shadow-[0_0_0_999px_rgba(15,23,42,0.42)]" />
             </div>
 
             {/* Subtle alignment crosshairs visible while dragging */}

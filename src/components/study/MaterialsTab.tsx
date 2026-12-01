@@ -236,6 +236,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
           <Button
             variant="outline"
             size="sm"
+            className="w-full sm:w-auto"
             icon={<BookMarked className="h-4 w-4" />}
             loading={seeding}
             onClick={() => {
@@ -426,7 +427,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                           void handleGenerateStudySet(mat);
                         }}
                       >
-                        {isGenerating ? 'Building Flashcards & Quiz...' : 'Generate Study Set'}
+                        {isGenerating ? 'Generating Set...' : 'Generate Study Set'}
                       </Button>
                       <Button
                         variant="ghost"
@@ -434,7 +435,11 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                         aria-label={`Delete ${mat.title}`}
                         icon={<Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />}
                         onClick={() => {
-                          void deleteStudyMaterial(mat.id);
+                          void deleteStudyMaterial(mat.id).catch((err) => {
+                            setErrorMsg(
+                              err instanceof Error ? err.message : 'Failed to delete material.'
+                            );
+                          });
                         }}
                       >
                         Delete

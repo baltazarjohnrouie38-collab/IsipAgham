@@ -113,6 +113,7 @@ const RealScenarioQuickBar: React.FC<{
           type="submit"
           variant="primary"
           size="md"
+          className="w-full sm:w-auto"
           icon={<Play className="h-4 w-4" aria-hidden="true" />}
         >
           Simulate in 3D
@@ -132,7 +133,7 @@ const RealScenarioQuickBar: React.FC<{
               setScenarioInput(item.text);
               runScenarioText(item.text, item.label);
             }}
-            className="min-h-[30px] px-2.5 rounded-lg border border-stone-200 dark:border-neutral-700 bg-[#FAF9F6] dark:bg-neutral-950 text-[11px] font-semibold text-slate-700 dark:text-neutral-200 hover:border-blue-500 cursor-pointer"
+            className="min-h-[36px] px-2.5 py-1.5 text-left whitespace-normal rounded-lg border border-stone-200 dark:border-neutral-700 bg-[#FAF9F6] dark:bg-neutral-950 text-[11px] font-semibold text-slate-700 dark:text-neutral-200 hover:border-blue-500 cursor-pointer"
           >
             {item.label}
           </button>

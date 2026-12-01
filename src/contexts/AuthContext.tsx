@@ -19,13 +19,20 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
 import { evaluatePasswordStrength, validateEmail, validateUsername } from '../lib/authValidation';
 import { isValidAvatarUrl } from '../lib/avatar';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isOfflineOrTransientFirestoreError,
+  OperationType,
+} from '../lib/firebase';
 import { triggerIosAuthTransition, triggerIosIsland } from '../lib/iosEffects';
 import { playUiSound } from '../lib/sound';
 import type { ChecklistKey, PhysicsCourse, UserProfile } from '../types';
@@ -198,6 +205,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       snap = await getDoc(userRef);
     } catch (error) {
+      if (isOfflineOrTransientFirestoreError(error)) return;
       handleFirestoreError(error, OperationType.GET, `users/${firebaseUser.uid}`);
     }
 
@@ -253,6 +261,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         await batch.commit();
       } catch (error) {
+        if (isOfflineOrTransientFirestoreError(error)) return;
         handleFirestoreError(error, OperationType.WRITE, `users/${firebaseUser.uid}`);
       }
     } else {
@@ -273,6 +282,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             updatedAt: serverTimestamp(),
           }).catch(() => undefined);
           await deleteDoc(lbRef).catch(() => undefined);
+        }
+      } else if (existingData.leaderboardJoined === false) {
+        // Ensure unjoined users never keep an orphaned entry in /leaderboard
+        await deleteDoc(lbRef).catch(() => undefined);
+      } else if (existingData.leaderboardJoined === true) {
+        // Ensure joined users carry explicit joined: true on their public leaderboard doc
+        const lbSnap = await getDoc(lbRef).catch(() => null);
+        if (!lbSnap || !lbSnap.exists() || lbSnap.data()?.joined !== true) {
+          const currentWeek = getCurrentWeekKey();
+          await setDoc(
+            lbRef,
+            {
+              uid: firebaseUser.uid,
+              nickname: sanitizeUsername(existingData.nickname || existingData.username || 'Student'),
+              avatarUrl: isValidAvatarUrl(existingData.avatarUrl) ? existingData.avatarUrl : '',
+              xp: Math.round(Math.max(0, Number(existingData.xp) || 0)),
+              weeklyXp: Math.round(
+                Math.max(
+                  0,
+                  Number(existingData.weekKey === currentWeek ? existingData.weeklyXp || 0 : 0) || 0
+                )
+              ),
+              weekKey: currentWeek,
+              joined: true,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          ).catch(() => undefined);
         }
       }
     }
@@ -299,7 +336,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         await ensureUserDocuments(firebaseUser);
       } catch (err) {
-        console.error(err);
+        if (!isOfflineOrTransientFirestoreError(err)) {
+          console.error(err);
+        }
       }
 
       if (deletingAccountRef.current) {
@@ -313,45 +352,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (deletingAccountRef.current) return;
           if (snapshot.exists()) {
             const raw = snapshot.data() as Partial<UserProfile>;
-            const normalized: UserProfile = {
-              uid: raw.uid || firebaseUser.uid,
-              username: raw.username || raw.nickname || 'Student',
-              email: raw.email || '',
-              nickname: raw.nickname || raw.username || 'Student',
-              avatarUrl: isValidAvatarUrl(raw.avatarUrl) ? raw.avatarUrl : '',
-              course: raw.course || 'Physics 1',
-              darkMode: Boolean(raw.darkMode),
-              pomodoroWorkMin: raw.pomodoroWorkMin || 25,
-              pomodoroBreakMin: raw.pomodoroBreakMin || 5,
-              dailyGoalMinutes: raw.dailyGoalMinutes || 15,
-              notificationsEnabled: Boolean(raw.notificationsEnabled),
-              notificationTime: raw.notificationTime || '19:00',
-              fcmToken: raw.fcmToken,
-              xp: raw.xp ?? 0,
-              weeklyXp: raw.weeklyXp ?? 0,
-              weekKey: raw.weekKey || getCurrentWeekKey(),
-              streakDays: raw.streakDays ?? 0,
-              lastStudyDate: raw.lastStudyDate || '',
-              todayStudyDate: raw.todayStudyDate || getLocalDateKey(),
-              todayStudySeconds: raw.todayStudySeconds ?? 0,
-              totalStudySeconds: raw.totalStudySeconds ?? 0,
-              cardsReviewedCount: raw.cardsReviewedCount ?? 0,
-              aiQuestionsAsked: raw.aiQuestionsAsked ?? 0,
-              lessonsCompleted: Array.isArray(raw.lessonsCompleted) ? raw.lessonsCompleted : [],
-              visitedCourses: Array.isArray(raw.visitedCourses) ? raw.visitedCourses : [],
-              checklist: raw.checklist || {},
-              leaderboardJoined: Boolean(raw.leaderboardJoined),
-              createdAt: raw.createdAt,
-              updatedAt: raw.updatedAt,
-            };
-            setProfile(normalized);
-            setDarkMode(normalized.darkMode);
+            setProfile((prev) => {
+              const normalized: UserProfile = {
+                uid: raw.uid || firebaseUser.uid,
+                username: raw.username || raw.nickname || 'Student',
+                email: raw.email || '',
+                nickname: raw.nickname || raw.username || 'Student',
+                avatarUrl: isValidAvatarUrl(raw.avatarUrl) ? raw.avatarUrl : '',
+                course: raw.course || 'Physics 1',
+                darkMode: Boolean(raw.darkMode),
+                pomodoroWorkMin: raw.pomodoroWorkMin || 25,
+                pomodoroBreakMin: raw.pomodoroBreakMin || 5,
+                dailyGoalMinutes: raw.dailyGoalMinutes || 15,
+                notificationsEnabled: Boolean(raw.notificationsEnabled),
+                notificationTime: raw.notificationTime || '19:00',
+                fcmToken: raw.fcmToken,
+                xp: raw.xp ?? 0,
+                weeklyXp: raw.weeklyXp ?? 0,
+                weekKey: raw.weekKey || getCurrentWeekKey(),
+                streakDays: raw.streakDays ?? 0,
+                lastStudyDate: raw.lastStudyDate || '',
+                todayStudyDate: raw.todayStudyDate || getLocalDateKey(),
+                todayStudySeconds: raw.todayStudySeconds ?? 0,
+                totalStudySeconds: raw.totalStudySeconds ?? 0,
+                cardsReviewedCount: raw.cardsReviewedCount ?? 0,
+                aiQuestionsAsked: raw.aiQuestionsAsked ?? 0,
+                lessonsCompleted: Array.isArray(raw.lessonsCompleted) ? raw.lessonsCompleted : [],
+                visitedCourses: Array.isArray(raw.visitedCourses) ? raw.visitedCourses : [],
+                checklist: raw.checklist || {},
+                leaderboardJoined:
+                  Boolean(raw.leaderboardJoined) &&
+                  (!snapshot.metadata.hasPendingWrites || Boolean(prev?.leaderboardJoined)),
+                createdAt: raw.createdAt,
+                updatedAt: raw.updatedAt,
+              };
+              setDarkMode(normalized.darkMode);
+              return normalized;
+            });
           }
           setLoading(false);
         },
         (error) => {
           setLoading(false);
-          if (deletingAccountRef.current || !auth.currentUser) return;
+          if (
+            deletingAccountRef.current ||
+            !auth.currentUser ||
+            isOfflineOrTransientFirestoreError(error)
+          ) {
+            return;
+          }
           handleFirestoreError(error, OperationType.GET, `users/${firebaseUser.uid}`);
         }
       );
@@ -586,6 +635,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           xp: lbXp,
           weeklyXp: lbWeeklyXp,
           weekKey: (sanitized.weekKey as string) ?? currentWeek,
+          joined: true,
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -740,6 +790,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       xp: lbXp,
       weeklyXp: lbWeeklyXp,
       weekKey: currentWeek,
+      joined: true,
       updatedAt: serverTimestamp(),
     });
 

@@ -68,6 +68,7 @@ export const TimerTab: React.FC<TimerTabProps> = ({ sessions = [] }) => {
   const [calmFullscreen, setCalmFullscreen] = useState(false);
   const [soundCue, setSoundCue] = useState(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savingPrefs, setSavingPrefs] = useState(false);
 
   const elapsedFocusSecRef = useRef(0);
@@ -85,23 +86,30 @@ export const TimerTab: React.FC<TimerTabProps> = ({ sessions = [] }) => {
 
   const completeFocusSession = async (studiedSeconds: number) => {
     if (!user || studiedSeconds < 30) return;
+    setErrorMsg(null);
     const mins = Math.max(1, Math.round(studiedSeconds / 60));
     const xpEarned = Math.min(100, Math.max(5, mins + 5));
-    await saveStudySession({
-      userId: user.uid,
-      type: 'pomodoro',
-      durationSeconds: studiedSeconds,
-      cardsReviewed: 0,
-      xpEarned,
-    });
-    await awardXp(xpEarned, { studySeconds: studiedSeconds });
-    void toggleChecklistItem('use_timer_sr', true);
-    setStatusMsg(`Logged ${mins} min focus session · +${xpEarned} XP`);
-    triggerIosIsland({
-      title: 'Focus Session Complete',
-      subtitle: `+${xpEarned} XP earned (${mins}m)`,
-      tone: 'emerald',
-    });
+    try {
+      await saveStudySession({
+        userId: user.uid,
+        type: 'pomodoro',
+        durationSeconds: studiedSeconds,
+        cardsReviewed: 0,
+        xpEarned,
+      });
+      await awardXp(xpEarned, { studySeconds: studiedSeconds });
+      void toggleChecklistItem('use_timer_sr', true);
+      setStatusMsg(`Logged ${mins} min focus session · +${xpEarned} XP`);
+      triggerIosIsland({
+        title: 'Focus Session Complete',
+        subtitle: `+${xpEarned} XP earned (${mins}m)`,
+        tone: 'emerald',
+      });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not log your focus session. Please try again.'
+      );
+    }
   };
 
   useEffect(() => {
@@ -157,6 +165,7 @@ export const TimerTab: React.FC<TimerTabProps> = ({ sessions = [] }) => {
     setWorkMin(safeWork);
     setBreakMin(safeBreak);
     setSavingPrefs(true);
+    setErrorMsg(null);
     try {
       await updateUserProfile({
         pomodoroWorkMin: safeWork,
@@ -166,6 +175,10 @@ export const TimerTab: React.FC<TimerTabProps> = ({ sessions = [] }) => {
         setSecondsLeft((mode === 'focus' ? safeWork : safeBreak) * 60);
       }
       setStatusMsg(`Saved Pomodoro durations (${safeWork}m focus / ${safeBreak}m break).`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not save timer durations. Please try again.'
+      );
     } finally {
       setSavingPrefs(false);
     }
@@ -277,9 +290,14 @@ export const TimerTab: React.FC<TimerTabProps> = ({ sessions = [] }) => {
               {statusMsg}
             </AlertBanner>
           )}
+          {errorMsg && (
+            <AlertBanner tone="error" title="Timer Notice">
+              {errorMsg}
+            </AlertBanner>
+          )}
 
           <Card padding="lg" className="space-y-6 text-center">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-100 dark:bg-neutral-800 w-full max-w-[260px] mx-auto sm:mx-0">
                 <button
                   type="button"

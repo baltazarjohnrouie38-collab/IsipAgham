@@ -347,12 +347,12 @@ export const AppShell: React.FC = () => {
       </aside>
 
       {/* Mobile & Tablet Floating Sticky Header */}
-      <header className="lg:hidden sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 mx-3 sm:mx-6 md:mx-auto md:w-[calc(100%-3rem)] max-w-5xl h-12 sm:h-13 liquid-glass rounded-full px-2.5 sm:px-4 flex items-center justify-between gap-2">
+      <header className="lg:hidden sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 mx-3 sm:mx-6 md:mx-auto md:w-[calc(100%-3rem)] max-w-5xl max-w-full overflow-hidden h-12 sm:h-13 liquid-glass rounded-full px-2.5 sm:px-4 flex items-center justify-between gap-2">
         <NavLink to="/" className="focus-visible:outline-none shrink-0 min-w-0">
           <Logo
             size="sm"
             src={sidebarLogoUrl}
-            className="[&_span]:hidden min-[380px]:[&_span]:inline"
+            className="[&_span]:hidden min-[400px]:[&_span]:inline"
           />
         </NavLink>
 
@@ -360,7 +360,7 @@ export const AppShell: React.FC = () => {
           <Link
             to="/study?tab=progress"
             title="Current daily study streak"
-            className="hidden min-[355px]:inline-flex min-h-[36px] px-2 sm:px-2.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-xs font-bold text-amber-700 dark:text-amber-300 items-center gap-1 tabular-nums"
+            className="hidden min-[410px]:inline-flex min-h-[36px] px-2 sm:px-2.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-xs font-bold text-amber-700 dark:text-amber-300 items-center gap-1 tabular-nums"
           >
             <Flame className="h-3.5 w-3.5 text-amber-500 shrink-0" aria-hidden="true" />
             <span>{streakDays}</span>
@@ -371,7 +371,7 @@ export const AppShell: React.FC = () => {
             className="min-h-[36px] px-2 sm:px-2.5 rounded-full bg-white/65 dark:bg-white/10 border border-white/75 dark:border-white/15 text-xs font-bold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1 tabular-nums"
           >
             <Trophy className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
-            <span>{profile?.xp ?? 0}</span>
+            <span className="max-w-[78px] truncate">{profile?.xp ?? 0}</span>
           </Link>
           <div className="hidden sm:inline-flex">
             <PWAInstallButton compact />
@@ -435,7 +435,7 @@ export const AppShell: React.FC = () => {
       <div className="relative z-10 flex-1 lg:pl-76 flex flex-col min-w-0">
         <OfflineBanner className="hidden lg:block" />
         {/* Desktop Floating Liquid Glass Utility Strip */}
-        <header className="hidden lg:flex items-center justify-end gap-2.5 px-8 pt-4 pb-1">
+        <header className="hidden lg:flex flex-wrap items-center justify-end gap-2.5 px-8 pt-4 pb-1">
           <Link
             to="/study?tab=progress"
             title="Current daily study streak"

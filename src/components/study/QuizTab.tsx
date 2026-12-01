@@ -91,12 +91,14 @@ export const QuizTab: React.FC<QuizTabProps> = ({
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [lastXp, setLastXp] = useState(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setChoiceAnswers({});
     setTextAnswers({});
     setSubmitted(false);
     setLastXp(0);
+    setErrorMsg(null);
   }, [activeSet?.id]);
 
   if (!activeSet) {
@@ -129,6 +131,7 @@ export const QuizTab: React.FC<QuizTabProps> = ({
     e.preventDefault();
     if (!user || questions.length === 0) return;
     setSaving(true);
+    setErrorMsg(null);
     try {
       const xpEarned = score * 10 + 15;
       await saveQuizAttempt({
@@ -150,6 +153,10 @@ export const QuizTab: React.FC<QuizTabProps> = ({
         subtitle: `${score}/${questions.length} correct · +${xpEarned} XP`,
         tone: percentage >= 70 ? 'emerald' : 'blue',
       });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not save quiz results. Please try again.'
+      );
     } finally {
       setSaving(false);
     }
@@ -183,6 +190,12 @@ export const QuizTab: React.FC<QuizTabProps> = ({
         </p>
       </Card>
 
+      {errorMsg && (
+        <AlertBanner tone="error" title="Quiz Notice">
+          {errorMsg}
+        </AlertBanner>
+      )}
+
       {submitted && (
         <AlertBanner
           tone={percentage >= 70 ? 'success' : 'info'}
@@ -204,7 +217,7 @@ export const QuizTab: React.FC<QuizTabProps> = ({
           return (
             <Card key={q.id} className="space-y-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0 flex-1">
                   <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
                     {kind === 'true_false'
                       ? 'True or False'
@@ -345,6 +358,7 @@ export const QuizTab: React.FC<QuizTabProps> = ({
             <Button
               type="submit"
               size="lg"
+              className="w-full sm:w-auto"
               data-sound="none"
               loading={saving}
               disabled={answeredCount < questions.length}

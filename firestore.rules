@@ -88,8 +88,8 @@ service cloud.firestore {
     }
 
     function isValidLeaderboardEntry(data) {
-      return data.keys().hasAll(['uid', 'nickname', 'xp', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'nickname', 'avatarUrl', 'xp', 'weeklyXp', 'weekKey', 'classCode', 'updatedAt'])
+      return data.keys().hasAll(['uid', 'nickname', 'xp', 'joined', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'nickname', 'avatarUrl', 'xp', 'weeklyXp', 'weekKey', 'classCode', 'joined', 'updatedAt'])
         && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
         && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 24
         && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl))
@@ -97,6 +97,7 @@ service cloud.firestore {
         && (!('weeklyXp' in data) || (data.weeklyXp is int && data.weeklyXp >= 0 && data.weeklyXp <= 1000000))
         && (!('weekKey' in data) || (data.weekKey is string && data.weekKey.size() <= 12))
         && (!('classCode' in data) || (data.classCode is string && data.classCode.size() <= 20))
+        && data.joined is bool && data.joined == true
         && data.updatedAt is timestamp;
     }
 
@@ -216,10 +217,10 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.leaderboardJoined == true;
     }
 
-    // Public Global Leadership Board (nickname + avatarUrl + XP only, zero PII; requires opt-in)
+    // Public Global Leadership Board (nickname + avatarUrl + XP only, zero PII; requires explicit opt-in)
     match /leaderboard/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || hasJoinedLeaderboard());
-      allow list: if hasJoinedLeaderboard() && resource.data.keys().hasOnly(['uid', 'nickname', 'avatarUrl', 'xp', 'weeklyXp', 'weekKey', 'classCode', 'updatedAt']);
+      allow get: if isValidId(userId) && (isOwner(userId) || (hasJoinedLeaderboard() && resource.data.joined == true));
+      allow list: if hasJoinedLeaderboard() && resource.data.joined == true;
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidLeaderboardEntry(incoming())
@@ -230,7 +231,7 @@ service cloud.firestore {
         && isValidLeaderboardEntry(incoming())
         && incoming().uid == existing().uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'avatarUrl', 'xp', 'weeklyXp', 'weekKey', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'avatarUrl', 'xp', 'weeklyXp', 'weekKey', 'joined', 'updatedAt'])
         && getAfter(/databases/$(database)/documents/users/$(userId)).data.leaderboardJoined == true;
       allow delete: if isValidId(userId) && isOwner(userId);
     }

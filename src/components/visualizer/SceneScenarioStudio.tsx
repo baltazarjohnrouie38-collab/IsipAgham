@@ -222,7 +222,7 @@ export const SceneScenarioStudio: React.FC<SceneScenarioStudioProps> = ({
       {/* Custom Data & Real-World Scenario Builder */}
       {builderOpen && (
         <div className="rounded-2xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20 p-4 space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
             <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-neutral-100">
               {editingId ? 'Edit Saved Scenario' : 'Enter Your Own Data or Real-World Problem'}
             </h4>
@@ -247,7 +247,7 @@ export const SceneScenarioStudio: React.FC<SceneScenarioStudioProps> = ({
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-200">
                   Real-World Description (Optional)
                 </label>
@@ -430,15 +430,20 @@ export const SceneScenarioStudio: React.FC<SceneScenarioStudioProps> = ({
                       type="button"
                       onClick={() => openEditBuilder(scen)}
                       aria-label={`Edit ${scen.title}`}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-blue-700 hover:bg-white dark:hover:bg-neutral-800 cursor-pointer"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:text-blue-700 hover:bg-white dark:hover:bg-neutral-800 cursor-pointer"
                     >
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => void ctx?.removeCustomScenario(scen.id)}
+                      onClick={() => {
+                        if (!ctx?.removeCustomScenario) return;
+                        void ctx.removeCustomScenario(scen.id).catch((err) => {
+                          setFeedback(err instanceof Error ? err.message : 'Could not delete scenario.');
+                        });
+                      }}
                       aria-label={`Delete ${scen.title}`}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-white dark:hover:bg-neutral-800 cursor-pointer"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:text-red-600 hover:bg-white dark:hover:bg-neutral-800 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>

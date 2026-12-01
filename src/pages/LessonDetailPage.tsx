@@ -362,7 +362,7 @@ export const LessonDetailPage: React.FC = () => {
           ))}
         </ol>
 
-        <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3.5 text-base font-semibold text-emerald-900 dark:text-emerald-200">
+        <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3.5 text-base font-semibold text-emerald-900 dark:text-emerald-200 overflow-x-auto max-w-full min-w-0">
           Final Answer: <MathInline text={lesson.workedExample.finalAnswer} />
         </div>
       </Card>
@@ -420,7 +420,7 @@ export const LessonDetailPage: React.FC = () => {
                         }}
                         className={`w-full min-h-[46px] text-left px-4 py-2.5 rounded-xl border text-sm sm:text-base font-medium transition-colors flex items-center justify-between gap-2 cursor-pointer ${style}`}
                       >
-                        <span>
+                        <span className="min-w-0 flex-1 break-words">
                           <span className="font-bold mr-2">{String.fromCharCode(65 + cIdx)}.</span>
                           <MathInline text={choice} />
                         </span>

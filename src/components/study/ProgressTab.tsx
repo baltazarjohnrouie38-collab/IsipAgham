@@ -15,6 +15,7 @@ import {
 import { useAuth, getCurrentWeekKey, getLocalDateKey } from '../../contexts/AuthContext';
 import { ALL_LESSONS, COURSES_META, getLessonsByCourse } from '../../data/lessons';
 import type { LeaderboardEntry, QuizAttempt, StudySession, StudySet } from '../../types';
+import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Logo } from '../ui/Logo';
@@ -89,6 +90,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
   const [joinModalOpen, setJoinModalOpen] = useState(false);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [leavingBoard, setLeavingBoard] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (user && profile && !profile.checklist?.check_dashboard_leaderboard) {
@@ -147,9 +149,14 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
 
   const handleLeaveBoard = async () => {
     setLeavingBoard(true);
+    setLeaveError(null);
     try {
       await leaveGlobalLeaderboard();
       setConfirmingLeave(false);
+    } catch (err) {
+      setLeaveError(
+        err instanceof Error ? err.message : 'Could not leave the Global Leadership Board.'
+      );
     } finally {
       setLeavingBoard(false);
     }
@@ -215,7 +222,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
             <Layers className="h-4 w-4 text-blue-700 dark:text-blue-400 shrink-0" aria-hidden="true" />
             <span className="truncate">Due / Reviewed</span>
           </div>
-          <p className="font-display text-lg min-[400px]:text-xl sm:text-2xl font-bold text-slate-900 dark:text-neutral-100 tabular-nums leading-tight">
+          <p className="font-display text-base min-[380px]:text-xl sm:text-2xl font-bold text-slate-900 dark:text-neutral-100 tabular-nums leading-tight break-words">
             {dueTodayCount} / {profile?.cardsReviewedCount ?? 0}
           </p>
         </Card>
@@ -225,7 +232,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
             <Trophy className="h-4 w-4 text-amber-500 shrink-0" aria-hidden="true" />
             <span className="truncate">XP · Quiz Avg</span>
           </div>
-          <p className="font-display text-lg min-[400px]:text-xl sm:text-2xl font-bold text-slate-900 dark:text-neutral-100 tabular-nums leading-tight">
+          <p className="font-display text-base min-[380px]:text-xl sm:text-2xl font-bold text-slate-900 dark:text-neutral-100 tabular-nums leading-tight break-words">
             {(profile?.xp ?? 0).toLocaleString()} · {attempts.length > 0 ? `${avgQuizPct}%` : '—'}
           </p>
         </Card>
@@ -394,6 +401,11 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
         </div>
 
         <Card className="space-y-5">
+          {leaveError && (
+            <AlertBanner tone="error" title="Leaderboard Notice">
+              {leaveError}
+            </AlertBanner>
+          )}
           {!isLeaderboardJoined ? (
             <div className="rounded-2xl border border-blue-200/90 dark:border-blue-800/70 bg-blue-50/75 dark:bg-blue-950/35 p-5 sm:p-6 text-center space-y-4">
               <div className="mx-auto h-12 w-12 rounded-full bg-white/90 dark:bg-white/10 text-blue-700 dark:text-blue-300 flex items-center justify-center shadow-sm">
@@ -562,7 +574,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
               {recentChartAttempts.map((a, idx) => (
                 <div
                   key={a.id}
-                  className="flex-1 flex flex-col items-center justify-end gap-1.5 h-full min-w-0"
+                  className="flex-1 flex flex-col items-center justify-end gap-1.5 h-full min-w-[28px]"
                 >
                   <span className="text-[11px] font-semibold text-slate-700 dark:text-neutral-300 tabular-nums">
                     {a.percentage}%

@@ -42,24 +42,25 @@ const OfflineGuestLessonShell: React.FC<{ children: React.ReactNode }> = ({ chil
         aria-hidden="true"
       />
       <OfflineBanner />
-      <header className="relative z-20 mx-3 sm:mx-6 md:mx-auto md:w-[calc(100%-3rem)] max-w-5xl mt-3 h-13 liquid-glass rounded-full px-3 sm:px-4 flex items-center justify-between gap-2">
+      <header className="relative z-20 mx-3 sm:mx-6 md:mx-auto md:w-[calc(100%-3rem)] max-w-5xl mt-3 min-h-[48px] py-1.5 max-w-full liquid-glass rounded-full px-3 sm:px-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#007AFF] dark:text-sky-400 hover:underline px-2 py-1.5 rounded-full"
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#007AFF] dark:text-sky-400 hover:underline px-2 py-1.5 rounded-full shrink-0"
           >
             <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Sign In</span>
           </Link>
-          <Logo size="sm" />
+          <Logo size="sm" className="[&_span]:hidden min-[440px]:[&_span]:inline" />
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <Link
             to="/formulas"
-            className="h-9 px-3 inline-flex items-center gap-1.5 rounded-full bg-white/60 dark:bg-white/10 border border-white/70 dark:border-white/15 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-[#007AFF] dark:hover:text-sky-400 transition-colors shrink-0"
+            aria-label="Quick Formulas"
+            className="h-9 px-2.5 sm:px-3 inline-flex items-center gap-1.5 rounded-full bg-white/60 dark:bg-white/10 border border-white/70 dark:border-white/15 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-[#007AFF] dark:hover:text-sky-400 transition-colors shrink-0"
           >
-            <Sigma className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Formulas</span>
+            <Sigma className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden min-[360px]:inline">Formulas</span>
           </Link>
           <button
             type="button"

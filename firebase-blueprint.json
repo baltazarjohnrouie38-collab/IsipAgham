@@ -50,9 +50,10 @@
         "weeklyXp": { "type": "integer" },
         "weekKey": { "type": "string", "maxLength": 12 },
         "classCode": { "type": "string", "maxLength": 20 },
+        "joined": { "type": "boolean", "description": "Explicit opt-in flag confirming the learner joined the public leaderboard." },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "nickname", "xp", "updatedAt"]
+      "required": ["uid", "nickname", "xp", "joined", "updatedAt"]
     },
     "StudyMaterial": {
       "title": "StudyMaterial",

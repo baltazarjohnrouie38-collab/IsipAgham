@@ -332,7 +332,7 @@ export const SliderControl: React.FC<SliderControlProps> = ({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 gap-y-1">
         <label
           htmlFor={id}
           className="text-xs font-semibold text-slate-700 dark:text-neutral-200 min-w-0"
@@ -373,7 +373,7 @@ export const SliderControl: React.FC<SliderControlProps> = ({
                 onChange(parsed);
               }
             }}
-            className="w-20 min-h-[28px] rounded-lg border border-stone-200 dark:border-neutral-700 bg-[#FAF9F6] dark:bg-neutral-950 px-1.5 py-0.5 text-right text-xs font-bold text-blue-700 dark:text-blue-400 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-16 min-[380px]:w-20 min-h-[28px] rounded-lg border border-stone-200 dark:border-neutral-700 bg-[#FAF9F6] dark:bg-neutral-950 px-1.5 py-0.5 text-right text-xs font-bold text-blue-700 dark:text-blue-400 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-600"
           />
           {unit && (
             <span className="text-[11px] font-semibold text-slate-600 dark:text-neutral-300 shrink-0">
@@ -435,6 +435,8 @@ export const SceneStage: React.FC<SceneStageProps> = ({
 }) => {
   const { darkMode } = useTheme();
   const [webglReady, setWebglReady] = useState(true);
+  const [contextLost, setContextLost] = useState(false);
+  const webglCleanupRef = useRef<(() => void) | null>(null);
   const [pins, setPins] = useState<PinDescriptor[]>([]);
   const [showPins, setShowPins] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -445,6 +447,10 @@ export const SceneStage: React.FC<SceneStageProps> = ({
 
   useEffect(() => {
     setWebglReady(checkWebGLSupport());
+    return () => {
+      webglCleanupRef.current?.();
+      webglCleanupRef.current = null;
+    };
   }, []);
 
   const registerPin = useCallback((pin: PinDescriptor) => {
@@ -505,6 +511,23 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                     powerPreference: 'high-performance',
                     toneMapping: THREE.ACESFilmicToneMapping,
                     toneMappingExposure: 1.08,
+                  }}
+                  onCreated={({ gl }) => {
+                    webglCleanupRef.current?.();
+                    const canvasEl = gl.domElement;
+                    const handleLost = (e: Event) => {
+                      e.preventDefault();
+                      setContextLost(true);
+                    };
+                    const handleRestored = () => {
+                      setContextLost(false);
+                    };
+                    canvasEl.addEventListener('webglcontextlost', handleLost);
+                    canvasEl.addEventListener('webglcontextrestored', handleRestored);
+                    webglCleanupRef.current = () => {
+                      canvasEl.removeEventListener('webglcontextlost', handleLost);
+                      canvasEl.removeEventListener('webglcontextrestored', handleRestored);
+                    };
                   }}
                   camera={{ position: cameraPosition, fov: 45, near: 0.1, far: 160 }}
                 >
@@ -623,6 +646,29 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                   </div>
                 ))}
               </div>
+
+              {contextLost && (
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 p-6 text-center bg-stone-100/95 dark:bg-[#0d0d0f]/95 backdrop-blur-sm">
+                  <AlertTriangle className="h-6 w-6 text-amber-600" aria-hidden="true" />
+                  <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
+                    3D graphics context paused
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-neutral-400 max-w-xs">
+                    Restoring automatically when GPU resources are free, or tap below to reset the simulation.
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setContextLost(false);
+                      onReset();
+                    }}
+                    icon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+                  >
+                    Reset Scene
+                  </Button>
+                </div>
+              )}
             </PinOverlayContext.Provider>
           )}
         </div>

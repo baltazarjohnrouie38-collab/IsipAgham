@@ -146,7 +146,7 @@ export const ChecklistPage: React.FC = () => {
 
       {/* Overall Progress Bar */}
       <Card className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ClipboardCheck
               className="h-5 w-5 text-blue-700 dark:text-blue-400 shrink-0"

@@ -232,7 +232,7 @@ export const LessonsPage: React.FC = () => {
                         <p className="text-sm text-slate-600 dark:text-neutral-400 mt-1 line-clamp-1">
                           {lesson.objective}
                         </p>
-                        <div className="text-xs text-blue-800 dark:text-blue-300 mt-1">
+                        <div className="text-xs text-blue-800 dark:text-blue-300 mt-1 max-w-full overflow-x-auto no-scrollbar">
                           <MathInline text={lesson.keyFormula} />
                         </div>
                       </Link>

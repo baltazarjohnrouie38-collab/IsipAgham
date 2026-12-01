@@ -55,6 +55,7 @@ export interface LeaderboardEntry {
   xp: number;
   weeklyXp?: number;
   weekKey?: string;
+  joined?: boolean;
   updatedAt?: Timestamp;
 }
 

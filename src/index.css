@@ -38,6 +38,11 @@
   h1, h2 {
     font-family: var(--font-display);
   }
+
+  input[type="time"] {
+    max-width: 100%;
+    min-width: 0;
+  }
 }
 
 .font-display {
@@ -979,6 +984,8 @@ html.dark .ios-touch-ripple {
 /* 3D Flashcard Flip */
 .flip-perspective {
   perspective: 1200px;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .flip-card-inner {

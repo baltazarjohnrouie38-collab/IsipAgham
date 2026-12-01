@@ -11,7 +11,13 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isOfflineOrTransientFirestoreError,
+  OperationType,
+} from './firebase';
 import type {
   AiMessage,
   FlashcardItem,
@@ -51,7 +57,7 @@ export function subscribeMaterials(
       onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as StudyMaterial)));
     },
     (error) => {
-      if (!auth.currentUser) return;
+      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
       handleFirestoreError(error, OperationType.LIST, 'materials');
     }
   );
@@ -68,7 +74,7 @@ export function subscribeStudySets(
       onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as StudySet)));
     },
     (error) => {
-      if (!auth.currentUser) return;
+      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
       handleFirestoreError(error, OperationType.LIST, 'studySets');
     }
   );
@@ -270,7 +276,7 @@ export function subscribeQuizAttempts(
       onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as QuizAttempt)));
     },
     (error) => {
-      if (!auth.currentUser) return;
+      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
       handleFirestoreError(error, OperationType.LIST, 'quizAttempts');
     }
   );
@@ -287,7 +293,7 @@ export function subscribeStudySessions(
       onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as StudySession)));
     },
     (error) => {
-      if (!auth.currentUser) return;
+      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
       handleFirestoreError(error, OperationType.LIST, 'studySessions');
     }
   );
@@ -435,18 +441,22 @@ export function sortFlashcardsBySM2Priority<T extends { card: FlashcardItem }>(
 const REMOVED_LEADERBOARD_ACCOUNTS = new Set(['prodlax6uzhb', 'prode1lxavy3']);
 
 export function subscribeLeaderboard(onData: (entries: LeaderboardEntry[]) => void) {
-  const q = collection(db, 'leaderboard');
+  const q = query(collection(db, 'leaderboard'), where('joined', '==', true));
   return onSnapshot(
     q,
     (snap) => {
       const list = snap.docs
         .map((d) => d.data() as LeaderboardEntry)
-        .filter((entry) => !REMOVED_LEADERBOARD_ACCOUNTS.has((entry.nickname || '').trim().toLowerCase()))
+        .filter(
+          (entry) =>
+            entry.joined === true &&
+            !REMOVED_LEADERBOARD_ACCOUNTS.has((entry.nickname || '').trim().toLowerCase())
+        )
         .sort((a, b) => (b.xp || 0) - (a.xp || 0));
       onData(list.slice(0, 100));
     },
     (error) => {
-      if (!auth.currentUser) return;
+      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
       handleFirestoreError(error, OperationType.LIST, 'leaderboard');
     }
   );
@@ -470,7 +480,7 @@ export function subscribeAiMessages(
       onData(list);
     },
     (error) => {
-      if (!auth.currentUser) return;
+      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
       handleFirestoreError(error, OperationType.LIST, 'aiMessages');
     }
   );
@@ -539,7 +549,7 @@ export function subscribeVisualizerScenarios(
       onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as VisualizerScenario)));
     },
     (error) => {
-      if (!auth.currentUser) return;
+      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
       handleFirestoreError(error, OperationType.LIST, 'visualizerScenarios');
     }
   );

@@ -271,7 +271,7 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
       </Card>
 
       {/* Active Result Summary */}
-      <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 px-0.5 tabular-nums">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 px-0.5 tabular-nums">
         <span>
           Showing {totalMatchingFormulas} {totalMatchingFormulas === 1 ? 'formula' : 'formulas'} across{' '}
           {filteredGroups.length} {filteredGroups.length === 1 ? 'topic' : 'topics'}
@@ -348,8 +348,8 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
                       key={entry.lesson.id}
                       className="p-4 sm:px-5 sm:py-4 space-y-2.5 hover:bg-white/40 dark:hover:bg-white/[0.03] transition-colors"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-col min-[420px]:flex-row min-[420px]:items-start justify-between gap-2.5 sm:gap-3">
+                        <div className="flex-1 min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                             <span className="font-mono text-xs font-bold text-[#007AFF] dark:text-sky-400 tabular-nums">
                               {entry.lesson.code}

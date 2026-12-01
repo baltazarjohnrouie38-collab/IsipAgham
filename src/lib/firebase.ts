@@ -59,6 +59,23 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export function isOfflineOrTransientFirestoreError(error: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return true;
+  }
+  const code = (error as { code?: string })?.code ?? '';
+  if (code === 'unavailable' || code === 'aborted' || code === 'cancelled') {
+    return true;
+  }
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    msg.includes('client is offline') ||
+    msg.includes('failed to get document because the client is offline') ||
+    msg.includes('network error') ||
+    msg.includes('failed to fetch')
+  );
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
