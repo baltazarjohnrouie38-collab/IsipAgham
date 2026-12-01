@@ -5,16 +5,19 @@ import {
   AlertTriangle,
   Bell,
   BellOff,
+  BookOpen,
   Box,
   Camera,
   Check,
   CheckSquare,
   ChevronRight,
+  Flame,
   Loader2,
   LogOut,
   Moon,
   Pencil,
   ShieldCheck,
+  Sigma,
   Sun,
   Trash2,
   Trophy,
@@ -220,8 +223,8 @@ export const ProfilePage: React.FC = () => {
   const handleToggleDark = () => {
     const next = !darkMode;
     toggleDarkMode();
-    void updateUserProfile({ darkMode: next });
-    void toggleChecklistItem('try_tts_darkmode', true);
+    void updateUserProfile({ darkMode: next }).catch(() => undefined);
+    void toggleChecklistItem('try_tts_darkmode', true).catch(() => undefined);
   };
 
   const handleSaveNotifications = async (e: React.FormEvent) => {
@@ -238,7 +241,7 @@ export const ProfilePage: React.FC = () => {
           notificationTime: notifTime,
           ...(res.fcmToken ? { fcmToken: res.fcmToken } : {}),
         });
-        void toggleChecklistItem('enable_notifications', true);
+        void toggleChecklistItem('enable_notifications', true).catch(() => undefined);
         setStatusMsg(`${res.note} Daily reminder time set to ${notifTime}.`);
       } else {
         await updateUserProfile({
@@ -378,166 +381,208 @@ export const ProfilePage: React.FC = () => {
         }}
       />
 
-      {/* Profile Hero Header */}
-      <div className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-          <div className="relative inline-flex self-start shrink-0">
-            <UserAvatar
-              name={displayName}
-              avatarUrl={profile?.avatarUrl}
-              size="xl"
-              className="ring-4 ring-white dark:ring-[#141416] shadow-sm"
-            />
-            <button
-              type="button"
-              disabled={uploadingAvatar}
-              onClick={() => avatarInputRef.current?.click()}
-              aria-label={profile?.avatarUrl ? 'Change profile picture' : 'Upload profile picture'}
-              title={profile?.avatarUrl ? 'Change profile picture' : 'Upload profile picture'}
-              className="absolute -bottom-1 -right-1 h-8 w-8 rounded-full bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white border-2 border-white dark:border-[#141416] flex items-center justify-center shadow-sm transition-colors cursor-pointer disabled:opacity-60"
-            >
-              <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="space-y-1.5 min-w-0 flex-1">
-            {editingHeroName ? (
-              <form
-                onSubmit={handleSaveHeroUsername}
-                className="flex flex-wrap items-center gap-2 max-w-md"
-              >
-                <input
-                  type="text"
-                  value={heroNameDraft}
-                  onChange={(e) => setHeroNameDraft(e.target.value)}
-                  minLength={2}
-                  maxLength={24}
-                  required
-                  autoFocus
-                  aria-label="New username"
-                  placeholder="Enter username (2–24 chars)"
-                  className="min-h-[40px] min-w-0 w-full min-[420px]:w-auto min-[420px]:flex-1 rounded-xl border border-blue-400 dark:border-blue-500 bg-white dark:bg-neutral-950 px-3 text-base sm:text-sm font-semibold text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-                <Button type="submit" size="sm" loading={savingHeroName}>
-                  Save
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={savingHeroName}
-                  onClick={() => {
-                    setHeroNameDraft(displayName);
-                    setEditingHeroName(false);
-                  }}
-                >
-                  Cancel
-                </Button>
-              </form>
-            ) : (
-              <div className="flex items-center gap-2 min-w-0">
-                <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-neutral-100 truncate">
-                  {displayName}
-                </h1>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHeroNameDraft(displayName);
-                    setEditingHeroName(true);
-                  }}
-                  aria-label="Edit username"
-                  title="Change username"
-                  className="h-8 w-8 rounded-full border border-stone-200 dark:border-neutral-700 bg-white/80 dark:bg-neutral-900 text-slate-600 dark:text-neutral-300 hover:text-blue-700 dark:hover:text-blue-400 hover:border-blue-300 inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                >
-                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400 truncate">
-              Grade 12 · {profile?.course || 'Physics 1'} ·{' '}
-              {profile?.email || 'Username-only sign-in (no email stored)'}
-            </p>
-            <div className="pt-1 flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                loading={uploadingAvatar}
-                icon={<Upload className="h-3.5 w-3.5" />}
+      {/* Profile Hero Card */}
+      <Card padding="md" className="relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="h-20 sm:h-24 -mx-5 sm:-mx-6 -mt-5 sm:-mt-6 bg-gradient-to-r from-[#007AFF]/18 via-sky-400/14 to-indigo-500/18 dark:from-[#0A84FF]/28 dark:via-sky-500/16 dark:to-indigo-500/24 border-b border-slate-900/5 dark:border-white/10"
+        />
+
+        <div className="relative -mt-10 sm:-mt-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="flex flex-col sm:flex-row items-center sm:items-end gap-4 text-center sm:text-left min-w-0 flex-1">
+            <div className="relative inline-flex shrink-0">
+              <UserAvatar
+                name={displayName}
+                avatarUrl={profile?.avatarUrl}
+                size="xl"
+                className="!h-22 !w-22 sm:!h-24 sm:!w-24 text-2xl sm:text-3xl ring-4 ring-white dark:ring-[#1c1c1e] shadow-md"
+              />
+              <button
+                type="button"
+                disabled={uploadingAvatar}
                 onClick={() => avatarInputRef.current?.click()}
+                aria-label={profile?.avatarUrl ? 'Change profile picture' : 'Upload profile picture'}
+                title={profile?.avatarUrl ? 'Change profile picture' : 'Upload profile picture'}
+                className="absolute -bottom-0.5 -right-0.5 h-9 w-9 rounded-full bg-[#007AFF] hover:bg-[#0062D6] text-white border-2 border-white dark:border-[#1c1c1e] flex items-center justify-center shadow-sm transition-colors cursor-pointer disabled:opacity-60"
               >
-                {profile?.avatarUrl ? 'Change Photo' : 'Upload Photo'}
-              </Button>
-              {profile?.avatarUrl && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={uploadingAvatar}
-                  icon={<Trash2 className="h-3.5 w-3.5" />}
-                  onClick={() => {
-                    void handleRemoveAvatar();
-                  }}
-                >
-                  Remove Photo
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Pencil className="h-3.5 w-3.5" />}
-                onClick={() => {
-                  setActiveTab('overview');
-                  window.setTimeout(() => {
-                    nicknameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    nicknameInputRef.current?.focus();
-                  }, 80);
-                }}
-              >
-                Edit Settings
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                onClick={handleToggleDark}
-              >
-                {darkMode ? 'Light Mode' : 'Dark Mode'}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<LogOut className="h-3.5 w-3.5" />}
-                onClick={() => {
-                  void signOutUser();
-                }}
-              >
-                Sign Out
-              </Button>
+                <Camera className="h-4 w-4" aria-hidden="true" />
+              </button>
             </div>
+
+            <div className="space-y-1.5 min-w-0 w-full sm:flex-1 sm:pb-0.5">
+              {editingHeroName ? (
+                <form
+                  onSubmit={handleSaveHeroUsername}
+                  className="flex flex-wrap items-center justify-center sm:justify-start gap-2 max-w-md mx-auto sm:mx-0"
+                >
+                  <input
+                    type="text"
+                    value={heroNameDraft}
+                    onChange={(e) => setHeroNameDraft(e.target.value)}
+                    minLength={2}
+                    maxLength={24}
+                    required
+                    autoFocus
+                    aria-label="New username"
+                    placeholder="Enter username (2–24 chars)"
+                    className="min-h-[40px] min-w-0 w-full min-[420px]:w-auto min-[420px]:flex-1 rounded-xl border border-blue-400 dark:border-blue-500 bg-white dark:bg-neutral-950 px-3 text-base sm:text-sm font-semibold text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <Button type="submit" size="sm" loading={savingHeroName}>
+                    Save
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={savingHeroName}
+                    onClick={() => {
+                      setHeroNameDraft(displayName);
+                      setEditingHeroName(false);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </form>
+              ) : (
+                <div className="flex items-center justify-center sm:justify-start gap-2 min-w-0">
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-neutral-100 truncate">
+                    {displayName}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeroNameDraft(displayName);
+                      setEditingHeroName(true);
+                    }}
+                    aria-label="Edit username"
+                    title="Change username"
+                    className="h-9 w-9 rounded-full border border-stone-200 dark:border-neutral-700 bg-white/80 dark:bg-neutral-900 text-slate-600 dark:text-neutral-300 hover:text-[#007AFF] dark:hover:text-sky-400 hover:border-blue-300 inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400 truncate">
+                Grade 12 · {profile?.course || 'Physics 1'} ·{' '}
+                {profile?.email || 'Username account'}
+              </p>
+
+              <div className="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <Button
+                  size="sm"
+                  loading={uploadingAvatar}
+                  icon={<Upload className="h-3.5 w-3.5" />}
+                  onClick={() => avatarInputRef.current?.click()}
+                >
+                  {profile?.avatarUrl ? 'Change Photo' : 'Upload Photo'}
+                </Button>
+                {profile?.avatarUrl && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={uploadingAvatar}
+                    icon={<Trash2 className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      void handleRemoveAvatar();
+                    }}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              icon={darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              onClick={handleToggleDark}
+            >
+              {darkMode ? 'Light Mode' : 'Dark Mode'}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<LogOut className="h-3.5 w-3.5" />}
+              onClick={() => {
+                void signOutUser();
+              }}
+            >
+              Sign Out
+            </Button>
           </div>
         </div>
 
-        {/* Clean Underline Tabs */}
-        <div className="border-b border-stone-200 dark:border-neutral-800 flex items-center gap-5 sm:gap-6 overflow-x-auto no-scrollbar">
-          {(
-            [
-              { key: 'overview', label: 'Course & Account' },
-              { key: 'reminders', label: 'Study Reminders' },
-              { key: 'privacy', label: 'Privacy & Home Screen' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              data-sound="tab"
-              onClick={() => setActiveTab(tab.key)}
-              className={`pb-3 min-h-[44px] text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === tab.key
-                  ? 'border-blue-700 text-blue-800 dark:border-blue-400 dark:text-blue-300'
-                  : 'border-transparent text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        {/* Integrated Profile Stat Strip */}
+        <div className="mt-5 pt-4 border-t border-slate-900/8 dark:border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+          <div className="rounded-2xl bg-slate-900/[0.03] dark:bg-white/[0.04] px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 flex items-center gap-1.5">
+              <Trophy className="h-3.5 w-3.5 text-amber-500 shrink-0" aria-hidden="true" />
+              <span>Total XP</span>
+            </p>
+            <p className="mt-0.5 font-display text-lg font-bold text-slate-950 dark:text-white tabular-nums">
+              {(profile?.xp ?? 0).toLocaleString()}
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-slate-900/[0.03] dark:bg-white/[0.04] px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 flex items-center gap-1.5">
+              <Flame className="h-3.5 w-3.5 text-orange-500 shrink-0" aria-hidden="true" />
+              <span>Daily Streak</span>
+            </p>
+            <p className="mt-0.5 font-display text-lg font-bold text-slate-950 dark:text-white tabular-nums">
+              {profile?.streakDays ?? 0}d
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-slate-900/[0.03] dark:bg-white/[0.04] px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 flex items-center gap-1.5">
+              <BookOpen className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
+              <span>Lessons Done</span>
+            </p>
+            <p className="mt-0.5 font-display text-lg font-bold text-slate-950 dark:text-white tabular-nums">
+              {(profile?.lessonsCompleted || []).length}/{ALL_LESSONS.length}
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-slate-900/[0.03] dark:bg-white/[0.04] px-3.5 py-2.5">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 flex items-center gap-1.5">
+              <CheckSquare className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              <span>Study Week</span>
+            </p>
+            <p className="mt-0.5 font-display text-lg font-bold text-slate-950 dark:text-white tabular-nums">
+              {checklistDoneCount}/10
+            </p>
+          </div>
         </div>
+      </Card>
+
+      {/* Frosted Liquid Glass Profile Tabs */}
+      <div className="flex items-center gap-1 p-1.5 rounded-full liquid-glass w-full sm:w-fit max-w-full overflow-x-auto no-scrollbar">
+        {(
+          [
+            { key: 'overview', label: 'Course & Account' },
+            { key: 'reminders', label: 'Study Reminders' },
+            { key: 'privacy', label: 'Privacy & Home Screen' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            data-sound="tab"
+            onClick={() => setActiveTab(tab.key)}
+            className={`px-3.5 sm:px-4 min-h-[44px] rounded-full text-xs sm:text-sm font-semibold transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
+              activeTab === tab.key
+                ? 'liquid-lens-active text-[#007AFF] dark:text-[#4DA3FF]'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {statusMsg && (
@@ -554,9 +599,135 @@ export const ProfilePage: React.FC = () => {
 
       <div key={activeTab} className="animate-enter">
         {activeTab === 'overview' && (
-          <div className="space-y-6">
-            {/* Flat Divided Progress Rows */}
-            <Card padding="sm" className="divide-y divide-stone-100 dark:divide-neutral-800">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left Primary Settings Card */}
+            <Card className="lg:col-span-7 space-y-5">
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
+                  Student Profile &amp; Study Goal
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 mt-0.5">
+                  Keep your display name, active Grade 12 Physics course, and daily target up to date.
+                </p>
+              </div>
+
+              <form onSubmit={handleSaveSettings} className="space-y-4">
+                <Input
+                  ref={nicknameInputRef}
+                  label="Username (Leaderboard Name)"
+                  value={nickname}
+                  onChange={(e) => {
+                    setNickname(e.target.value);
+                    if (settingsFeedback) setSettingsFeedback(null);
+                  }}
+                  maxLength={24}
+                  minLength={2}
+                  required
+                  hint={
+                    isLeaderboardJoined
+                      ? '2–24 characters. Updates both your profile and Global Leadership Board name.'
+                      : '2–24 characters. Used across your profile and if you join the Global Leadership Board.'
+                  }
+                />
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Select
+                    label="Physics Course"
+                    value={course}
+                    onChange={(e) => setCourse(e.target.value as PhysicsCourse)}
+                  >
+                    <option value="Physics 1">Physics 1</option>
+                    <option value="Physics 2">Physics 2</option>
+                    <option value="Physics 3">Physics 3</option>
+                  </Select>
+
+                  <Select
+                    label="Daily Study Goal"
+                    value={String(dailyGoalMinutes)}
+                    onChange={(e) => setDailyGoalMinutes(Number(e.target.value))}
+                  >
+                    <option value="10">10 minutes / day</option>
+                    <option value="15">15 minutes / day</option>
+                    <option value="25">25 minutes / day</option>
+                    <option value="45">45 minutes / day</option>
+                    <option value="60">60 minutes / day</option>
+                  </Select>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <Button type="submit" loading={saving}>
+                    Save Profile Settings
+                  </Button>
+                  {settingsFeedback && (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      {settingsFeedback}
+                    </span>
+                  )}
+                </div>
+              </form>
+
+              <div className="pt-5 border-t border-stone-200/80 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-sm font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-2">
+                    <Trophy className="h-4 w-4 text-amber-500 shrink-0" aria-hidden="true" />
+                    <span>Global Leaderboard Visibility</span>
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-neutral-400">
+                    {isLeaderboardJoined
+                      ? `Activated — Visible as "${displayName}" (${(profile?.xp ?? 0).toLocaleString()} XP)`
+                      : 'Private — Join to publish your username, avatar, and XP'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {!isLeaderboardJoined ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      icon={<Trophy className="h-3.5 w-3.5" />}
+                      onClick={() => setJoinLeaderboardOpen(true)}
+                    >
+                      Join Leaderboard
+                    </Button>
+                  ) : confirmingLeaveBoard ? (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="danger"
+                        loading={leavingBoard}
+                        onClick={() => {
+                          void handleLeaveLeaderboard();
+                        }}
+                      >
+                        Confirm Leave
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={leavingBoard}
+                        onClick={() => setConfirmingLeaveBoard(false)}
+                      >
+                        Cancel
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setConfirmingLeaveBoard(true)}
+                    >
+                      Leave Leaderboard
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </Card>
+
+            {/* Right Quick Shortcuts & Progress Card */}
+            <Card padding="sm" className="lg:col-span-5 divide-y divide-stone-100 dark:divide-neutral-800">
               <Link
                 to="/study?tab=progress"
                 className="p-3.5 flex items-center justify-between gap-3 hover:bg-stone-50 dark:hover:bg-neutral-800/50 rounded-xl transition-colors"
@@ -570,7 +741,7 @@ export const ProfilePage: React.FC = () => {
                       Global Leadership Board &amp; XP
                     </p>
                     <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
-                      {isLeaderboardJoined ? 'Joined (Active)' : 'Not joined yet'} · {(profile?.xp ?? 0).toLocaleString()} XP earned · {profile?.streakDays ?? 0}d streak · {(profile?.lessonsCompleted || []).length}/{ALL_LESSONS.length} lessons
+                      {isLeaderboardJoined ? 'Joined (Active)' : 'Private'} · {(profile?.xp ?? 0).toLocaleString()} XP · {profile?.streakDays ?? 0}d streak
                     </p>
                   </div>
                 </div>
@@ -616,245 +787,135 @@ export const ProfilePage: React.FC = () => {
                 </div>
                 <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
               </Link>
-            </Card>
 
-            {/* Account & Physics Course Settings Card */}
-            <Card className="space-y-4">
-              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
-                Student Profile &amp; Study Goal
-              </h2>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-neutral-900/80 border border-stone-200/80 dark:border-neutral-800 max-w-lg">
-                <div className="flex items-center gap-3 min-w-0">
-                  <UserAvatar name={displayName} avatarUrl={profile?.avatarUrl} size="md" />
+              <Link
+                to="/formulas"
+                className="p-3.5 flex items-center justify-between gap-3 hover:bg-stone-50 dark:hover:bg-neutral-800/50 rounded-xl transition-colors"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="h-10 w-10 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <Sigma className="h-5 w-5" aria-hidden="true" />
+                  </div>
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-900 dark:text-neutral-100">
-                      Profile Picture
+                      Quick Formulas Reference
                     </p>
                     <p className="text-xs text-slate-500 dark:text-neutral-400">
-                      Shown in your header and Global Leadership Board
+                      Browse Physics 1, 2 &amp; 3 equations offline anytime
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    loading={uploadingAvatar}
-                    onClick={() => avatarInputRef.current?.click()}
-                  >
-                    {profile?.avatarUrl ? 'Change' : 'Upload'}
-                  </Button>
-                  {profile?.avatarUrl && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={uploadingAvatar}
-                      onClick={() => {
-                        void handleRemoveAvatar();
-                      }}
-                    >
-                      Remove
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              <form onSubmit={handleSaveSettings} className="space-y-4 max-w-lg">
-                <Input
-                  ref={nicknameInputRef}
-                  label="Username (Leaderboard Name)"
-                  value={nickname}
-                  onChange={(e) => {
-                    setNickname(e.target.value);
-                    if (settingsFeedback) setSettingsFeedback(null);
-                  }}
-                  maxLength={24}
-                  minLength={2}
-                  required
-                  hint={
-                    isLeaderboardJoined
-                      ? '2–24 characters. Updates both your profile and Global Leadership Board name.'
-                      : '2–24 characters. Used across your profile and if you join the Global Leadership Board.'
-                  }
-                />
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Select
-                    label="Physics Course"
-                    value={course}
-                    onChange={(e) => setCourse(e.target.value as PhysicsCourse)}
-                  >
-                    <option value="Physics 1">Physics 1</option>
-                    <option value="Physics 2">Physics 2</option>
-                    <option value="Physics 3">Physics 3</option>
-                  </Select>
-
-                  <Select
-                    label="Daily Study Goal"
-                    value={String(dailyGoalMinutes)}
-                    onChange={(e) => setDailyGoalMinutes(Number(e.target.value))}
-                  >
-                    <option value="10">10 minutes / day</option>
-                    <option value="15">15 minutes / day</option>
-                    <option value="25">25 minutes / day</option>
-                    <option value="45">45 minutes / day</option>
-                    <option value="60">60 minutes / day</option>
-                  </Select>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button type="submit" loading={saving}>
-                    Save Profile Settings
-                  </Button>
-                  {settingsFeedback && (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      {settingsFeedback}
-                    </span>
-                  )}
-                </div>
-              </form>
-
-              <div className="pt-2 border-t border-stone-200/80 dark:border-neutral-800 max-w-lg">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-neutral-900/80 border border-stone-200/80 dark:border-neutral-800">
-                  <div className="space-y-0.5 min-w-0">
-                    <p className="text-sm font-bold text-slate-900 dark:text-neutral-100 flex items-center gap-2">
-                      <Trophy className="h-4 w-4 text-amber-500 shrink-0" aria-hidden="true" />
-                      <span>Global Leaderboard Status</span>
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-neutral-400">
-                      {isLeaderboardJoined
-                        ? `Activated — Visible as "${displayName}" (${(profile?.xp ?? 0).toLocaleString()} XP)`
-                        : 'Not joined — Activate to publish your username, avatar, and XP'}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {!isLeaderboardJoined ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        icon={<Trophy className="h-3.5 w-3.5" />}
-                        onClick={() => setJoinLeaderboardOpen(true)}
-                      >
-                        Join Global Leaderboard
-                      </Button>
-                    ) : confirmingLeaveBoard ? (
-                      <>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="danger"
-                          loading={leavingBoard}
-                          onClick={() => {
-                            void handleLeaveLeaderboard();
-                          }}
-                        >
-                          Confirm Leave
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={leavingBoard}
-                          onClick={() => setConfirmingLeaveBoard(false)}
-                        >
-                          Cancel
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setConfirmingLeaveBoard(true)}
-                      >
-                        Leave Leaderboard
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </div>
+                <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
+              </Link>
             </Card>
           </div>
         )}
 
         {activeTab === 'reminders' && (
-          <Card className="space-y-4 max-w-2xl">
-            <div>
-              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
-                Study Reminder Notifications (FCM)
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 mt-0.5">
-                Receive a friendly reminder for due spaced-repetition flashcards at your chosen study time.
-              </p>
-            </div>
-
-            <form onSubmit={handleSaveNotifications} className="space-y-4">
-              <div className="flex items-center justify-between gap-3 py-1">
-                <span className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
-                  Daily Due-Review Reminders
-                </span>
-                <Button
-                  type="button"
-                  variant={notifEnabled ? 'primary' : 'outline'}
-                  size="sm"
-                  icon={notifEnabled ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
-                  onClick={() => setNotifEnabled((v) => !v)}
-                >
-                  {notifEnabled ? 'Enabled' : 'Disabled'}
-                </Button>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <Card className="lg:col-span-7 space-y-4">
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
+                  Study Reminder Notifications (FCM)
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 mt-0.5">
+                  Receive a friendly reminder for due spaced-repetition flashcards at your chosen study time.
+                </p>
               </div>
 
-              <Input
-                label="Reminder Time"
-                type="time"
-                value={notifTime}
-                onChange={(e) => setNotifTime(e.target.value)}
-                required
-              />
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button type="submit" loading={savingNotif}>
-                  Save Reminder Settings
-                </Button>
-                {notifEnabled && (
+              <form onSubmit={handleSaveNotifications} className="space-y-4">
+                <div className="flex items-center justify-between gap-3 py-1">
+                  <span className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
+                    Daily Due-Review Reminders
+                  </span>
                   <Button
                     type="button"
-                    variant="outline"
-                    onClick={() => {
-                      setStatusMsg(null);
-                      setErrorMsg(null);
-                      const title = 'Study Reminder Alert';
-                      const body =
-                        dueTodayCount > 0
-                          ? `You have ${dueTodayCount} flashcard${dueTodayCount === 1 ? '' : 's'} due today. Tap to review!`
-                          : `Ready for your daily Grade 12 ${profile?.course || 'Physics 1'} session! Kaya mo 'yan!`;
-                      const newId = pushCustomNotification({
-                        title,
-                        message: body,
-                        category: 'reminder',
-                        actionLabel: dueTodayCount > 0 ? 'Review Due Cards' : 'Open Study Hub',
-                        actionTo: dueTodayCount > 0 ? '/study?tab=flashcards' : '/study?tab=timer',
-                      });
-                      void showDueCardsNotification(dueTodayCount, title, body, newId).then((res) => {
-                        if (res.ok) setStatusMsg(res.message);
-                        else setErrorMsg(res.message);
-                      });
-                    }}
+                    variant={notifEnabled ? 'primary' : 'outline'}
+                    size="sm"
+                    icon={notifEnabled ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
+                    onClick={() => setNotifEnabled((v) => !v)}
                   >
-                    Send Test Notification
+                    {notifEnabled ? 'Enabled' : 'Disabled'}
                   </Button>
-                )}
+                </div>
+
+                <Input
+                  label="Reminder Time"
+                  type="time"
+                  value={notifTime}
+                  onChange={(e) => setNotifTime(e.target.value)}
+                  required
+                />
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="submit" loading={savingNotif}>
+                    Save Reminder Settings
+                  </Button>
+                  {notifEnabled && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setStatusMsg(null);
+                        setErrorMsg(null);
+                        const title = 'Study Reminder Alert';
+                        const body =
+                          dueTodayCount > 0
+                            ? `You have ${dueTodayCount} flashcard${dueTodayCount === 1 ? '' : 's'} due today. Tap to review!`
+                            : `Ready for your daily Grade 12 ${profile?.course || 'Physics 1'} session! Kaya mo 'yan!`;
+                        const newId = pushCustomNotification({
+                          title,
+                          message: body,
+                          category: 'reminder',
+                          actionLabel: dueTodayCount > 0 ? 'Review Due Cards' : 'Open Study Hub',
+                          actionTo: dueTodayCount > 0 ? '/study?tab=flashcards' : '/study?tab=timer',
+                        });
+                        void showDueCardsNotification(dueTodayCount, title, body, newId).then((res) => {
+                          if (res.ok) setStatusMsg(res.message);
+                          else setErrorMsg(res.message);
+                        });
+                      }}
+                    >
+                      Send Test Notification
+                    </Button>
+                  )}
+                </div>
+              </form>
+            </Card>
+
+            <Card className="lg:col-span-5 space-y-3">
+              <h3 className="font-display text-base font-bold text-slate-900 dark:text-neutral-100">
+                Current Reminder Schedule
+              </h3>
+              <div className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-neutral-300">
+                <div className="flex items-center justify-between py-2 border-b border-stone-200/70 dark:border-neutral-800">
+                  <span className="text-slate-500 dark:text-neutral-400">Status</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {notifEnabled ? 'Active' : 'Paused'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-2 border-b border-stone-200/70 dark:border-neutral-800">
+                  <span className="text-slate-500 dark:text-neutral-400">Check-In Time</span>
+                  <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {notifTime}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <span className="text-slate-500 dark:text-neutral-400">Due Cards Today</span>
+                  <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {dueTodayCount}
+                  </span>
+                </div>
               </div>
-            </form>
-          </Card>
+              <p className="text-xs text-slate-500 dark:text-neutral-400 leading-relaxed pt-1">
+                Notifications also appear in your in-app bell inbox so you never miss a review even if browser alerts are muted.
+              </p>
+            </Card>
+          </div>
         )}
 
         {activeTab === 'privacy' && (
-          <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
             <Card className="space-y-4">
               <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
                 Appearance &amp; Phone Home Screen
@@ -973,7 +1034,7 @@ export const ProfilePage: React.FC = () => {
                 IsipAgham collects only your chosen username and optional email. We never ask for your full name, home address, or phone number. You can sign out or permanently delete your account and all study records anytime.
               </p>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 pt-2">
                 <Button
                   variant="outline"
                   icon={<LogOut className="h-4 w-4" />}

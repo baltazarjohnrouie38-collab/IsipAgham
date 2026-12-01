@@ -144,7 +144,7 @@ export const QuizTab: React.FC<QuizTabProps> = ({
         xpEarned,
       });
       await awardXp(xpEarned);
-      void toggleChecklistItem('take_quiz', true);
+      void toggleChecklistItem('take_quiz', true).catch(() => undefined);
       setLastXp(xpEarned);
       setSubmitted(true);
       playUiSound(percentage >= 70 ? 'celebrate' : score > 0 ? 'correct' : 'wrong');

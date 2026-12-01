@@ -27,7 +27,6 @@ import { Button } from '../components/ui/Button';
 import { Input, Select } from '../components/ui/Input';
 import { OfflineBanner } from '../components/ui/OfflineBanner';
 import { PWAInstallButton } from '../components/ui/PWAInstallButton';
-import authHeroLogoUrl from '../assets/images/isipagham_blue_logo_1795790996722.jpg';
 
 const GoogleMark: React.FC = () => (
   <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -219,14 +218,14 @@ export const AuthPage: React.FC = () => {
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-3.5 sm:px-4 py-5 sm:py-10">
         <div className="ios-card-spring w-full max-w-[460px] liquid-glass-strong rounded-[28px] sm:rounded-[32px] p-5 sm:p-8 space-y-5 sm:space-y-6">
           <div className="flex flex-col items-center text-center space-y-3">
-            <div className="inline-flex items-center gap-2.5">
+            <div className="inline-flex items-center gap-2.5 leading-none">
               <img
-                src={authHeroLogoUrl}
+                src="/isipagham-icon-192.png"
                 alt="IsipAgham mascot logo"
-                className="h-11 w-11 rounded-[16px] border border-white/80 dark:border-white/15 object-cover shadow-xs"
+                className="h-11 w-11 rounded-[14px] object-contain shrink-0 block drop-shadow-xs"
                 referrerPolicy="no-referrer"
               />
-              <span className="font-display text-2xl font-extrabold tracking-tight text-slate-950 dark:text-white">
+              <span className="font-display text-2xl font-extrabold tracking-tight leading-none text-slate-950 dark:text-white inline-block translate-y-[0.5px]">
                 IsipAgham
               </span>
             </div>

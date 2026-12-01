@@ -111,7 +111,7 @@ export const ChecklistPage: React.FC = () => {
 
   useEffect(() => {
     if (isInstalled && profile && !profile.checklist?.add_home_screen) {
-      void toggleChecklistItem('add_home_screen', true);
+      void toggleChecklistItem('add_home_screen', true).catch(() => undefined);
     }
   }, [isInstalled, profile, toggleChecklistItem]);
 
@@ -192,7 +192,7 @@ export const ChecklistPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    void toggleChecklistItem(item.key);
+                    void toggleChecklistItem(item.key).catch(() => undefined);
                   }}
                   aria-pressed={checked}
                   className="flex items-start gap-3 text-left flex-1 min-w-0 min-h-[44px] py-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 rounded-lg"

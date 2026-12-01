@@ -94,7 +94,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
 
   useEffect(() => {
     if (user && profile && !profile.checklist?.check_dashboard_leaderboard) {
-      void toggleChecklistItem('check_dashboard_leaderboard', true);
+      void toggleChecklistItem('check_dashboard_leaderboard', true).catch(() => undefined);
     }
   }, [user?.uid]);
 

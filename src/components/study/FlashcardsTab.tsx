@@ -357,7 +357,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
       return;
     }
     speak(text);
-    void toggleChecklistItem('try_tts_darkmode', true);
+    void toggleChecklistItem('try_tts_darkmode', true).catch(() => undefined);
   };
 
   const handleRateCard = async (rating: SM2Rating) => {

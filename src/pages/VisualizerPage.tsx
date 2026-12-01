@@ -180,7 +180,7 @@ const VisualizerPageContent: React.FC = () => {
     if (!profile) return;
     const visited = profile.visitedCourses || [];
     if (!visited.includes(activeScene.course)) {
-      void markCourseVisited(activeScene.course);
+      void markCourseVisited(activeScene.course).catch(() => undefined);
     }
   }, [activeScene.course, profile, markCourseVisited]);
 

@@ -192,7 +192,7 @@ export const LessonsPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          void toggleLessonCompleted(lesson.id);
+                          void toggleLessonCompleted(lesson.id).catch(() => undefined);
                         }}
                         aria-label={
                           isDone

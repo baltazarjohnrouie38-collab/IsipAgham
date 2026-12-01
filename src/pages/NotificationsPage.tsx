@@ -132,7 +132,7 @@ export const NotificationsPage: React.FC = () => {
           notificationTime: reminderTimeInput || '19:00',
           ...(res.fcmToken ? { fcmToken: res.fcmToken } : {}),
         });
-        void toggleChecklistItem('enable_notifications', true);
+        void toggleChecklistItem('enable_notifications', true).catch(() => undefined);
         setReminderFeedback(
           res.granted
             ? `Daily reminders turned on for ${reminderTimeInput || '19:00'}.`
@@ -165,7 +165,7 @@ export const NotificationsPage: React.FC = () => {
         notificationTime: reminderTimeInput || '19:00',
         notificationsEnabled: true,
       });
-      void toggleChecklistItem('enable_notifications', true);
+      void toggleChecklistItem('enable_notifications', true).catch(() => undefined);
       playUiSound('success');
       setReminderFeedback(`Reminder time updated to ${reminderTimeInput || '19:00'}.`);
     } catch (err) {

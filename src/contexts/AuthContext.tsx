@@ -401,7 +401,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ) {
             return;
           }
-          handleFirestoreError(error, OperationType.GET, `users/${firebaseUser.uid}`);
+          console.warn(`Profile snapshot listener notice (users/${firebaseUser.uid}):`, error);
         }
       );
     });
@@ -654,6 +654,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       }
     } catch (error) {
+      if (
+        !auth.currentUser ||
+        deletingAccountRef.current ||
+        isOfflineOrTransientFirestoreError(error)
+      ) {
+        return;
+      }
       handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
     }
   };
@@ -755,7 +762,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updatedAt: serverTimestamp(),
       });
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+      if (
+        !auth.currentUser ||
+        deletingAccountRef.current ||
+        isOfflineOrTransientFirestoreError(error)
+      ) {
+        return;
+      }
+      console.warn(`Checklist sync warning (users/${user.uid}):`, error);
     }
   };
 

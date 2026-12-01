@@ -1,5 +1,4 @@
 import React from 'react';
-import logoUrl from '../../assets/images/isipagham_blue_logo_1795790996722.jpg';
 
 interface LogoProps {
   size?: 'sm' | 'md' | 'lg';
@@ -21,18 +20,18 @@ export const Logo: React.FC<LogoProps> = ({
   src,
 }) => {
   return (
-    <div className={`inline-flex items-center gap-2.5 shrink-0 ${className}`}>
+    <span className={`inline-flex items-center gap-2 shrink-0 leading-none ${className}`}>
       <img
-        src={src || logoUrl}
+        src={src || '/isipagham-icon-192.png'}
         alt="IsipAgham mascot logo"
-        className={`${SIZE_CLASSES[size]} rounded-xl object-cover shrink-0`}
+        className={`${SIZE_CLASSES[size]} rounded-xl object-contain shrink-0 block`}
         referrerPolicy="no-referrer"
       />
       {showText && (
-        <span className="font-bold tracking-tight text-slate-900 dark:text-neutral-100 whitespace-nowrap">
+        <span className="font-display font-bold tracking-tight leading-none text-slate-900 dark:text-neutral-100 whitespace-nowrap inline-block translate-y-[0.5px]">
           IsipAgham
         </span>
       )}
-    </div>
+    </span>
   );
 };

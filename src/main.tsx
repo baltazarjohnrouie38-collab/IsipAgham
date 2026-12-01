@@ -8,8 +8,11 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     immediate: true,
     onRegisteredSW(_swUrl, registration) {
       if (registration && typeof registration.update === 'function') {
-        void registration.update();
+        void registration.update().catch(() => undefined);
       }
+    },
+    onRegisterError() {
+      // Ignore transient/offline service worker registration errors
     },
   });
 }

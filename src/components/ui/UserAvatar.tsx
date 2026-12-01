@@ -46,7 +46,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
 
   return (
     <span
-      className={`${SIZE_CLASSES[size]} ${
+      className={`${SIZE_CLASSES[size]} aspect-square ${
         hasPhoto ? 'bg-stone-200 dark:bg-neutral-800' : TONE_CLASSES[tone]
       } rounded-full font-bold inline-flex items-center justify-center shrink-0 overflow-hidden select-none ${className}`}
     >
@@ -54,7 +54,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
         <img
           src={avatarUrl}
           alt={alt || `${trimmedName} profile picture`}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover object-center block"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
         />

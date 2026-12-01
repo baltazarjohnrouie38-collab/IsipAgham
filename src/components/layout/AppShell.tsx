@@ -21,6 +21,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { ALL_LESSONS } from '../../data/lessons';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { triggerIosIsland } from '../../lib/iosEffects';
 import type { PhysicsCourse } from '../../types';
 import { Logo } from '../ui/Logo';
@@ -38,7 +39,6 @@ import {
 import { PWAInstallButton } from '../ui/PWAInstallButton';
 import { UserAvatar } from '../ui/UserAvatar';
 import { QuickFormulasOverlay } from '../study/QuickFormulasOverlay';
-import sidebarLogoUrl from '../../assets/images/isipagham_blue_logo_1795790996722.jpg';
 
 interface NavItem {
   to: string;
@@ -81,6 +81,7 @@ export const AppShell: React.FC = () => {
     selectNotification,
   } = useNotifications();
   const { darkMode, toggleDarkMode } = useTheme();
+  const isOnline = useOnlineStatus();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -153,8 +154,8 @@ export const AppShell: React.FC = () => {
       tone: 'blue',
     });
     if (profile) {
-      void updateUserProfile({ darkMode: next });
-      void toggleChecklistItem('try_tts_darkmode', true);
+      void updateUserProfile({ darkMode: next }).catch(() => undefined);
+      void toggleChecklistItem('try_tts_darkmode', true).catch(() => undefined);
     }
   };
 
@@ -190,13 +191,11 @@ export const AppShell: React.FC = () => {
         aria-hidden="true"
       />
 
-      <OfflineBanner className="lg:hidden" />
-
       {/* Desktop Floating Liquid Glass Left Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-68 lg:fixed lg:inset-y-4 lg:left-4 liquid-glass-strong rounded-[28px] z-30 overflow-hidden">
         <div className="h-16 px-5 flex items-center justify-between shrink-0">
-          <NavLink to="/" className="focus-visible:outline-none">
-            <Logo size="sm" src={sidebarLogoUrl} />
+          <NavLink to="/" className="inline-flex items-center focus-visible:outline-none">
+            <Logo size="sm" />
           </NavLink>
           <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white/75 dark:bg-white/10 border border-white/80 dark:border-white/15 text-[#007AFF] dark:text-sky-300">
             {profile?.course || 'Physics 1'}
@@ -346,270 +345,293 @@ export const AppShell: React.FC = () => {
         </div>
       </aside>
 
-      {/* Mobile & Tablet Floating Sticky Header */}
-      <header className="lg:hidden sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 mx-3 sm:mx-6 md:mx-auto md:w-[calc(100%-3rem)] max-w-5xl max-w-full overflow-hidden h-12 sm:h-13 liquid-glass rounded-full px-2.5 sm:px-4 flex items-center justify-between gap-2">
-        <NavLink to="/" className="focus-visible:outline-none shrink-0 min-w-0">
-          <Logo
-            size="sm"
-            src={sidebarLogoUrl}
-            className="[&_span]:hidden min-[400px]:[&_span]:inline"
-          />
-        </NavLink>
+      {/* Mobile & Tablet Fixed Floating Top Bar */}
+      <div className="lg:hidden fixed top-0 inset-x-0 z-30 pointer-events-none">
+        <OfflineBanner className="pointer-events-auto" />
+        <header className="pointer-events-auto mt-[max(0.5rem,env(safe-area-inset-top))] mx-3 sm:mx-6 md:mx-auto md:w-[calc(100%-3rem)] max-w-5xl max-w-full overflow-hidden h-12 sm:h-13 liquid-glass rounded-full pl-2.5 pr-2 sm:px-3.5 flex items-center justify-between gap-1.5 sm:gap-2">
+          <NavLink to="/" className="inline-flex items-center focus-visible:outline-none shrink-0 min-w-0">
+            <Logo
+              size="sm"
+              className="gap-1.5 min-[380px]:gap-2 [&_img]:h-7 [&_img]:w-7 min-[380px]:[&_img]:h-8 min-[380px]:[&_img]:w-8 [&_span]:text-[13px] min-[380px]:[&_span]:text-[15px]"
+            />
+          </NavLink>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          <Link
-            to="/study?tab=progress"
-            title="Current daily study streak"
-            className="hidden min-[410px]:inline-flex min-h-[36px] px-2 sm:px-2.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-xs font-bold text-amber-700 dark:text-amber-300 items-center gap-1 tabular-nums"
-          >
-            <Flame className="h-3.5 w-3.5 text-amber-500 shrink-0" aria-hidden="true" />
-            <span>{streakDays}</span>
-          </Link>
-          <Link
-            to="/study?tab=progress"
-            title="Total XP"
-            className="min-h-[36px] px-2 sm:px-2.5 rounded-full bg-white/65 dark:bg-white/10 border border-white/75 dark:border-white/15 text-xs font-bold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1 tabular-nums"
-          >
-            <Trophy className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
-            <span className="max-w-[78px] truncate">{profile?.xp ?? 0}</span>
-          </Link>
-          <div className="hidden sm:inline-flex">
-            <PWAInstallButton compact />
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <Link
+              to="/study?tab=progress"
+              title="Current daily study streak"
+              className="hidden min-[460px]:inline-flex min-h-[36px] px-2 sm:px-2.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-xs font-bold text-amber-700 dark:text-amber-300 items-center gap-1 tabular-nums"
+            >
+              <Flame className="h-3.5 w-3.5 text-amber-500 shrink-0" aria-hidden="true" />
+              <span>{streakDays}</span>
+            </Link>
+            <Link
+              to="/study?tab=progress"
+              title="Total XP"
+              className="hidden min-[355px]:inline-flex min-h-[34px] min-[380px]:min-h-[36px] px-1.5 min-[380px]:px-2 sm:px-2.5 rounded-full bg-white/65 dark:bg-white/10 border border-white/75 dark:border-white/15 text-[11px] min-[380px]:text-xs font-bold text-slate-900 dark:text-slate-100 items-center gap-1 tabular-nums"
+            >
+              <Trophy className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
+              <span className="max-w-[54px] min-[400px]:max-w-[78px] truncate">{profile?.xp ?? 0}</span>
+            </Link>
+            <div className="hidden sm:inline-flex">
+              <PWAInstallButton compact />
+            </div>
+            <button
+              type="button"
+              onClick={() => setFormulasOpen(true)}
+              aria-label="Open Quick Formulas"
+              title="Quick Formulas"
+              className={`h-8 w-8 min-[380px]:h-9 min-[380px]:w-9 sm:h-10 sm:w-10 inline-flex items-center justify-center rounded-full border transition-all cursor-pointer shrink-0 ${
+                formulasOpen || location.pathname === '/formulas'
+                  ? 'liquid-lens-active'
+                  : 'bg-white/60 dark:bg-white/10 border-white/70 dark:border-white/15 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              <Sigma className="h-4 w-4 sm:h-4.5 sm:w-4.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenNotificationsTab}
+              aria-label={`Notifications (${unreadCount} unread)`}
+              className={`relative h-8 w-8 min-[380px]:h-9 min-[380px]:w-9 sm:h-10 sm:w-10 inline-flex items-center justify-center rounded-full border transition-all cursor-pointer shrink-0 ${
+                isNotificationsPage
+                  ? 'liquid-lens-active'
+                  : 'bg-white/60 dark:bg-white/10 border-white/70 dark:border-white/15 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              <Bell className="h-4 w-4 sm:h-4.5 sm:w-4.5" aria-hidden="true" />
+              {unreadCount > 0 ? (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FF3B30] text-white text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              ) : remindersEnabled ? (
+                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#007AFF] dark:bg-sky-400" />
+              ) : null}
+            </button>
+            <button
+              type="button"
+              data-sound="toggle"
+              onClick={handleToggleTheme}
+              aria-label={darkMode ? 'Switch to light glass' : 'Switch to dark glass'}
+              className="h-8 w-8 min-[380px]:h-9 min-[380px]:w-9 sm:h-10 sm:w-10 inline-flex items-center justify-center rounded-full bg-white/60 dark:bg-white/10 border border-white/70 dark:border-white/15 text-slate-700 dark:text-slate-200 transition-transform active:scale-90 cursor-pointer shrink-0"
+            >
+              {darkMode ? (
+                <Sun className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+              ) : (
+                <Moon className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+              )}
+            </button>
+            <Link
+              to="/profile"
+              aria-label="Open Profile & Settings"
+              className="rounded-full shrink-0 inline-flex items-center justify-center ring-2 ring-white/90 dark:ring-white/25 shadow-xs transition-transform active:scale-95"
+            >
+              <UserAvatar
+                name={displayName}
+                avatarUrl={profile?.avatarUrl}
+                size="sm"
+                className="!h-8 !w-8 min-[380px]:!h-9 min-[380px]:!w-9"
+              />
+            </Link>
           </div>
-          <button
-            type="button"
-            onClick={() => setFormulasOpen(true)}
-            aria-label="Open Quick Formulas"
-            title="Quick Formulas"
-            className={`h-9 w-9 sm:h-10 sm:w-10 inline-flex items-center justify-center rounded-full border transition-all cursor-pointer shrink-0 ${
-              formulasOpen || location.pathname === '/formulas'
-                ? 'liquid-lens-active'
-                : 'bg-white/60 dark:bg-white/10 border-white/70 dark:border-white/15 text-slate-700 dark:text-slate-200'
-            }`}
-          >
-            <Sigma className="h-4 w-4 sm:h-4.5 sm:w-4.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={handleOpenNotificationsTab}
-            aria-label={`Notifications (${unreadCount} unread)`}
-            className={`relative h-9 w-9 sm:h-10 sm:w-10 inline-flex items-center justify-center rounded-full border transition-all cursor-pointer shrink-0 ${
-              isNotificationsPage
-                ? 'liquid-lens-active'
-                : 'bg-white/60 dark:bg-white/10 border-white/70 dark:border-white/15 text-slate-700 dark:text-slate-200'
-            }`}
-          >
-            <Bell className="h-4 w-4 sm:h-4.5 sm:w-4.5" aria-hidden="true" />
-            {unreadCount > 0 ? (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#FF3B30] text-white text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs">
-                {unreadCount > 9 ? '9+' : unreadCount}
-              </span>
-            ) : remindersEnabled ? (
-              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#007AFF] dark:bg-sky-400" />
-            ) : null}
-          </button>
-          <button
-            type="button"
-            data-sound="toggle"
-            onClick={handleToggleTheme}
-            aria-label={darkMode ? 'Switch to light glass' : 'Switch to dark glass'}
-            className="h-9 w-9 sm:h-10 sm:w-10 inline-flex items-center justify-center rounded-full bg-white/60 dark:bg-white/10 border border-white/70 dark:border-white/15 text-slate-700 dark:text-slate-200 transition-transform active:scale-90 cursor-pointer shrink-0"
-          >
-            {darkMode ? (
-              <Sun className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
-            ) : (
-              <Moon className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
-            )}
-          </button>
-          <Link
-            to="/profile"
-            aria-label="Open Profile & Settings"
-            className="rounded-full shrink-0 ring-2 ring-white/80 dark:ring-white/20"
-          >
-            <UserAvatar name={displayName} avatarUrl={profile?.avatarUrl} size="sm" />
-          </Link>
-        </div>
-      </header>
+        </header>
+      </div>
 
       {/* Right Workspace Column */}
       <div className="relative z-10 flex-1 lg:pl-76 flex flex-col min-w-0">
-        <OfflineBanner className="hidden lg:block" />
-        {/* Desktop Floating Liquid Glass Utility Strip */}
-        <header className="hidden lg:flex flex-wrap items-center justify-end gap-2.5 px-8 pt-4 pb-1">
-          <Link
-            to="/study?tab=progress"
-            title="Current daily study streak"
-            className="liquid-glass h-10 px-3.5 rounded-full inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 transition-all tabular-nums"
-          >
-            <Flame className="h-4 w-4 text-amber-500" aria-hidden="true" />
-            <span>{streakDays}d streak</span>
-          </Link>
+        {/* Desktop Fixed Floating Liquid Glass Utility Strip */}
+        <div className="hidden lg:flex lg:flex-col fixed top-0 right-0 left-76 z-30 pointer-events-none">
+          <OfflineBanner className="pointer-events-auto" />
+          <header className="flex flex-wrap items-center justify-end gap-2.5 px-8 pt-4 pb-2 pointer-events-none">
+            <Link
+              to="/study?tab=progress"
+              title="Current daily study streak"
+              className="pointer-events-auto liquid-glass h-10 px-3.5 rounded-full inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 transition-all tabular-nums"
+            >
+              <Flame className="h-4 w-4 text-amber-500" aria-hidden="true" />
+              <span>{streakDays}d streak</span>
+            </Link>
 
-          <Link
-            to="/study?tab=flashcards"
-            className="liquid-glass h-10 px-3.5 rounded-full inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 transition-all tabular-nums"
-          >
-            <Layers className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />
-            <span>{dueTodayCount} due today</span>
-          </Link>
+            <Link
+              to="/study?tab=flashcards"
+              className="pointer-events-auto liquid-glass h-10 px-3.5 rounded-full inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 transition-all tabular-nums"
+            >
+              <Layers className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />
+              <span>{dueTodayCount} due today</span>
+            </Link>
 
-          <Link
-            to="/study?tab=progress"
-            className="liquid-glass h-10 px-3.5 rounded-full inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 transition-all tabular-nums"
-          >
-            <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-            <span>{profile?.xp ?? 0} XP</span>
-          </Link>
+            <Link
+              to="/study?tab=progress"
+              className="pointer-events-auto liquid-glass h-10 px-3.5 rounded-full inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 transition-all tabular-nums"
+            >
+              <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+              <span>{profile?.xp ?? 0} XP</span>
+            </Link>
 
-          <button
-            type="button"
-            onClick={() => setFormulasOpen(true)}
-            aria-label="Open Quick Formulas overlay"
-            title="Quick Formulas reference (Physics 1, 2 & 3)"
-            className={`h-10 px-3.5 rounded-full inline-flex items-center gap-1.5 text-xs font-bold hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-              formulasOpen || location.pathname === '/formulas'
-                ? 'liquid-lens-active'
-                : 'liquid-glass text-slate-800 dark:text-slate-100'
-            }`}
-          >
-            <Sigma className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />
-            <span>Quick Formulas</span>
-          </button>
-
-          <button
-            type="button"
-            data-sound="toggle"
-            onClick={handleToggleTheme}
-            aria-label={darkMode ? 'Switch to light glass' : 'Switch to dark glass'}
-            title={darkMode ? 'Switch to light glass' : 'Switch to dark glass'}
-            className="liquid-glass h-10 w-10 rounded-full inline-flex items-center justify-center text-slate-700 dark:text-slate-100 hover:-translate-y-0.5 active:scale-92 transition-all cursor-pointer"
-          >
-            {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenNotificationsTab}
-            aria-label={`Notifications (${unreadCount} unread)`}
-            title={
-              unreadCount > 0
-                ? `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'} — open Notifications`
-                : 'Open Notifications & study reminders'
-            }
-            className={`relative h-10 w-10 rounded-full inline-flex items-center justify-center hover:-translate-y-0.5 transition-all cursor-pointer ${
-              isNotificationsPage
-                ? 'liquid-lens-active'
-                : 'liquid-glass text-slate-700 dark:text-slate-100'
-            }`}
-          >
-            <Bell className="h-4 w-4" aria-hidden="true" />
-            {unreadCount > 0 ? (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
-                {unreadCount > 9 ? '9+' : unreadCount}
-              </span>
-            ) : remindersEnabled ? (
-              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#007AFF] dark:bg-sky-400" />
-            ) : null}
-          </button>
-
-          {/* User Avatar & Frosted Liquid Glass Dropdown */}
-          <div className="relative" ref={menuContainerRef}>
             <button
               type="button"
-              onClick={() => {
-                setBellOpen(false);
-                setMenuOpen((o) => !o);
-              }}
-              aria-expanded={menuOpen}
-              aria-haspopup="menu"
-              aria-label="Account menu"
-              className="liquid-glass h-10 pl-1.5 pr-3 rounded-full inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition-all cursor-pointer"
+              onClick={() => setFormulasOpen(true)}
+              aria-label="Open Quick Formulas overlay"
+              title="Quick Formulas reference (Physics 1, 2 & 3)"
+              className={`pointer-events-auto h-10 px-3.5 rounded-full inline-flex items-center gap-1.5 text-xs font-bold hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                formulasOpen || location.pathname === '/formulas'
+                  ? 'liquid-lens-active'
+                  : 'liquid-glass text-slate-800 dark:text-slate-100'
+              }`}
             >
-              <UserAvatar name={displayName} avatarUrl={profile?.avatarUrl} size="xs" />
-              <ChevronDown className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+              <Sigma className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />
+              <span>Quick Formulas</span>
             </button>
 
-            {menuOpen && (
-              <div
-                role="menu"
-                className="animate-pop origin-top-right absolute right-0 mt-2 w-60 rounded-[24px] liquid-glass-strong overflow-hidden z-40"
+            <button
+              type="button"
+              data-sound="toggle"
+              onClick={handleToggleTheme}
+              aria-label={darkMode ? 'Switch to light glass' : 'Switch to dark glass'}
+              title={darkMode ? 'Switch to light glass' : 'Switch to dark glass'}
+              className="pointer-events-auto liquid-glass h-10 w-10 rounded-full inline-flex items-center justify-center text-slate-700 dark:text-slate-100 hover:-translate-y-0.5 active:scale-92 transition-all cursor-pointer"
+            >
+              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenNotificationsTab}
+              aria-label={`Notifications (${unreadCount} unread)`}
+              title={
+                unreadCount > 0
+                  ? `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'} — open Notifications`
+                  : 'Open Notifications & study reminders'
+              }
+              className={`pointer-events-auto relative h-10 w-10 rounded-full inline-flex items-center justify-center hover:-translate-y-0.5 transition-all cursor-pointer ${
+                isNotificationsPage
+                  ? 'liquid-lens-active'
+                  : 'liquid-glass text-slate-700 dark:text-slate-100'
+              }`}
+            >
+              <Bell className="h-4 w-4" aria-hidden="true" />
+              {unreadCount > 0 ? (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              ) : remindersEnabled ? (
+                <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#007AFF] dark:bg-sky-400" />
+              ) : null}
+            </button>
+
+            {/* User Avatar & Frosted Liquid Glass Dropdown */}
+            <div className="relative pointer-events-auto" ref={menuContainerRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setBellOpen(false);
+                  setMenuOpen((o) => !o);
+                }}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                aria-label="Account menu"
+                className="liquid-glass h-10 pl-1.5 pr-3 rounded-full inline-flex items-center gap-2 hover:-translate-y-0.5 transition-all cursor-pointer max-w-[190px]"
               >
-                <div className="px-4 py-3 border-b border-slate-900/10 dark:border-white/10">
-                  <p className="text-xs font-bold text-slate-950 dark:text-white truncate">
-                    {displayName}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Grade 12 · {profile?.course || 'Physics 1'}
-                  </p>
-                </div>
+                <UserAvatar
+                  name={displayName}
+                  avatarUrl={profile?.avatarUrl}
+                  size="xs"
+                  className="ring-1 ring-slate-900/10 dark:ring-white/25"
+                />
+                <span className="hidden xl:inline text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  {displayName}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300 shrink-0" aria-hidden="true" />
+              </button>
 
-                <div className="p-1.5 space-y-0.5">
-                  <Link
-                    to="/profile"
-                    role="menuitem"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
-                  >
-                    <span>Profile &amp; Course</span>
-                    <User className="h-4 w-4 text-slate-400 dark:text-slate-400" aria-hidden="true" />
-                  </Link>
-                  <Link
-                    to="/profile?tab=reminders"
-                    role="menuitem"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
-                  >
-                    <span>Reminder Settings</span>
-                    <Settings className="h-4 w-4 text-slate-400 dark:text-slate-400" aria-hidden="true" />
-                  </Link>
-                  <Link
-                    to="/checklist"
-                    role="menuitem"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
-                  >
-                    <span>Study Week Checklist</span>
-                    <CheckSquare className="h-4 w-4 text-slate-400 dark:text-slate-400" aria-hidden="true" />
-                  </Link>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      handleToggleTheme();
-                      setMenuOpen(false);
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                  >
-                    <span>{darkMode ? 'Light Glass' : 'Dark Glass'}</span>
-                    {darkMode ? (
-                      <Sun className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                    ) : (
-                      <Moon className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="animate-pop origin-top-right absolute right-0 mt-2 w-60 rounded-[24px] liquid-glass-strong overflow-hidden z-40"
+                >
+                  <div className="px-4 py-3 border-b border-slate-900/10 dark:border-white/10">
+                    <p className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                      {displayName}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Grade 12 · {profile?.course || 'Physics 1'}
+                    </p>
+                  </div>
 
-                <div className="p-1.5 pt-0">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void signOutUser();
-                    }}
-                    className="liquid-btn-secondary w-full flex items-center justify-between px-3.5 py-2.5 rounded-[16px] text-sm font-semibold transition-all cursor-pointer"
-                  >
-                    <span>Sign Out</span>
-                    <LogOut className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  <div className="p-1.5 space-y-0.5">
+                    <Link
+                      to="/profile"
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
+                    >
+                      <span>Profile &amp; Course</span>
+                      <User className="h-4 w-4 text-slate-400 dark:text-slate-400" aria-hidden="true" />
+                    </Link>
+                    <Link
+                      to="/profile?tab=reminders"
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
+                    >
+                      <span>Reminder Settings</span>
+                      <Settings className="h-4 w-4 text-slate-400 dark:text-slate-400" aria-hidden="true" />
+                    </Link>
+                    <Link
+                      to="/checklist"
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
+                    >
+                      <span>Study Week Checklist</span>
+                      <CheckSquare className="h-4 w-4 text-slate-400 dark:text-slate-400" aria-hidden="true" />
+                    </Link>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        handleToggleTheme();
+                        setMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <span>{darkMode ? 'Light Glass' : 'Dark Glass'}</span>
+                      {darkMode ? (
+                        <Sun className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                      ) : (
+                        <Moon className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="p-1.5 pt-0">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void signOutUser();
+                      }}
+                      className="liquid-btn-secondary w-full flex items-center justify-between px-3.5 py-2.5 rounded-[16px] text-sm font-semibold transition-all cursor-pointer"
+                    >
+                      <span>Sign Out</span>
+                      <LogOut className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-        </header>
+              )}
+            </div>
+          </header>
+        </div>
 
         {/* Main Content Viewport */}
-        <main className="flex-1 min-w-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-12">
+        <main
+          className={`flex-1 min-w-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-12 ${
+            isOnline
+              ? 'pt-[calc(3.75rem+env(safe-area-inset-top))] sm:pt-[calc(4.15rem+env(safe-area-inset-top))] lg:pt-[4.25rem]'
+              : 'pt-[calc(7.5rem+env(safe-area-inset-top))] sm:pt-[calc(7rem+env(safe-area-inset-top))] lg:pt-[7.25rem]'
+          }`}
+        >
           <div
             key={location.pathname}
             className="ios-workspace-enter w-full max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-5"

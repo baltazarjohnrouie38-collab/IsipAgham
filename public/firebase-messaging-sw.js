@@ -20,8 +20,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: '/pwa-192x192.png',
-      badge: '/pwa-192x192.png',
+      icon: '/isipagham-icon-192.png',
+      badge: '/isipagham-icon-192.png',
       data: { url: targetUrl, notifId, title, body },
     })
   );

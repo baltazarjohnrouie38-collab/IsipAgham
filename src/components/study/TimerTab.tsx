@@ -98,7 +98,7 @@ export const TimerTab: React.FC<TimerTabProps> = ({ sessions = [] }) => {
         xpEarned,
       });
       await awardXp(xpEarned, { studySeconds: studiedSeconds });
-      void toggleChecklistItem('use_timer_sr', true);
+      void toggleChecklistItem('use_timer_sr', true).catch(() => undefined);
       setStatusMsg(`Logged ${mins} min focus session · +${xpEarned} XP`);
       triggerIosIsland({
         title: 'Focus Session Complete',

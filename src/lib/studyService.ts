@@ -46,6 +46,20 @@ function sortByCreatedDesc<T extends { createdAt?: { toMillis?: () => number } }
   });
 }
 
+function reportSnapshotError(
+  error: unknown,
+  operationType: OperationType,
+  path: string
+) {
+  if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
+  const code = (error as { code?: string })?.code ?? '';
+  if (code === 'permission-denied') {
+    console.warn(`Firestore listener permission notice (${operationType} ${path}):`, code);
+    return;
+  }
+  console.warn(`Firestore listener warning (${operationType} ${path}):`, error);
+}
+
 export function subscribeMaterials(
   userId: string,
   onData: (items: StudyMaterial[]) => void
@@ -57,8 +71,7 @@ export function subscribeMaterials(
       onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as StudyMaterial)));
     },
     (error) => {
-      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
-      handleFirestoreError(error, OperationType.LIST, 'materials');
+      reportSnapshotError(error, OperationType.LIST, 'materials');
     }
   );
 }
@@ -74,8 +87,7 @@ export function subscribeStudySets(
       onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as StudySet)));
     },
     (error) => {
-      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
-      handleFirestoreError(error, OperationType.LIST, 'studySets');
+      reportSnapshotError(error, OperationType.LIST, 'studySets');
     }
   );
 }
@@ -276,8 +288,7 @@ export function subscribeQuizAttempts(
       onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as QuizAttempt)));
     },
     (error) => {
-      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
-      handleFirestoreError(error, OperationType.LIST, 'quizAttempts');
+      reportSnapshotError(error, OperationType.LIST, 'quizAttempts');
     }
   );
 }
@@ -293,8 +304,7 @@ export function subscribeStudySessions(
       onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as StudySession)));
     },
     (error) => {
-      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
-      handleFirestoreError(error, OperationType.LIST, 'studySessions');
+      reportSnapshotError(error, OperationType.LIST, 'studySessions');
     }
   );
 }
@@ -456,8 +466,11 @@ export function subscribeLeaderboard(onData: (entries: LeaderboardEntry[]) => vo
       onData(list.slice(0, 100));
     },
     (error) => {
-      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
-      handleFirestoreError(error, OperationType.LIST, 'leaderboard');
+      if ((error as { code?: string })?.code === 'permission-denied') {
+        onData([]);
+        return;
+      }
+      reportSnapshotError(error, OperationType.LIST, 'leaderboard');
     }
   );
 }
@@ -480,8 +493,7 @@ export function subscribeAiMessages(
       onData(list);
     },
     (error) => {
-      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
-      handleFirestoreError(error, OperationType.LIST, 'aiMessages');
+      reportSnapshotError(error, OperationType.LIST, 'aiMessages');
     }
   );
 }
@@ -549,8 +561,7 @@ export function subscribeVisualizerScenarios(
       onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as VisualizerScenario)));
     },
     (error) => {
-      if (!auth.currentUser || isOfflineOrTransientFirestoreError(error)) return;
-      handleFirestoreError(error, OperationType.LIST, 'visualizerScenarios');
+      reportSnapshotError(error, OperationType.LIST, 'visualizerScenarios');
     }
   );
 }

@@ -128,7 +128,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
         extractedText,
       });
 
-      void toggleChecklistItem('upload_material', true);
+      void toggleChecklistItem('upload_material', true).catch(() => undefined);
       setTitle('');
       setPastedText('');
       setSelectedFile(null);
@@ -162,7 +162,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
         }
       }
       if (added > 0) {
-        void toggleChecklistItem('upload_material', true);
+        void toggleChecklistItem('upload_material', true).catch(() => undefined);
         setStatusMsg(`Added ${added} sample DepEd Physics materials (Physics 1, 2, and 3).`);
       } else {
         setStatusMsg('Sample Physics materials are already in your library.');
@@ -197,7 +197,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
         quizQuestions: generated.quizQuestions,
       });
 
-      void toggleChecklistItem('generate_flashcards', true);
+      void toggleChecklistItem('generate_flashcards', true).catch(() => undefined);
       onGeneratedSet(setId);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to generate study set.');

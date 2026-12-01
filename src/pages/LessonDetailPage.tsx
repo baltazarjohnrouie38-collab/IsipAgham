@@ -125,7 +125,7 @@ export const LessonDetailPage: React.FC = () => {
         quizQuestions: generated.quizQuestions,
       });
 
-      void toggleChecklistItem('generate_flashcards', true);
+      void toggleChecklistItem('generate_flashcards', true).catch(() => undefined);
       navigate(`/study?tab=${targetTab}&setId=${encodeURIComponent(setId)}`);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not generate study set.');
@@ -147,7 +147,7 @@ export const LessonDetailPage: React.FC = () => {
       : '';
     const cleanSpeech = `${lesson.code} ${lesson.title}. Objective: ${lesson.objective}. ${lesson.explanation}${defsSpeech}${realWorldSpeech}`;
     speak(cleanSpeech);
-    void toggleChecklistItem('try_tts_darkmode', true);
+    void toggleChecklistItem('try_tts_darkmode', true).catch(() => undefined);
   };
 
   return (
@@ -169,7 +169,7 @@ export const LessonDetailPage: React.FC = () => {
           icon={<CheckCircle2 className="h-4 w-4" />}
           onClick={() => {
             playUiSound(isCompleted ? 'click' : 'celebrate');
-            void toggleLessonCompleted(lesson.id);
+            void toggleLessonCompleted(lesson.id).catch(() => undefined);
           }}
         >
           {isCompleted ? 'Completed (+15 XP)' : 'Mark Complete (+15 XP)'}
@@ -458,7 +458,7 @@ export const LessonDetailPage: React.FC = () => {
           icon={<CheckCircle2 className="h-4 w-4" />}
           onClick={() => {
             playUiSound(isCompleted ? 'click' : 'celebrate');
-            void toggleLessonCompleted(lesson.id);
+            void toggleLessonCompleted(lesson.id).catch(() => undefined);
           }}
         >
           {isCompleted ? 'Completed' : 'Mark Lesson Complete (+15 XP)'}
@@ -470,7 +470,7 @@ export const LessonDetailPage: React.FC = () => {
             className="w-full sm:w-auto"
             onClick={() => {
               if (!isCompleted) {
-                void toggleLessonCompleted(lesson.id, true);
+                void toggleLessonCompleted(lesson.id, true).catch(() => undefined);
               }
             }}
           >

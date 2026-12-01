@@ -14,6 +14,11 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: [
           'favicon.ico',
+          'isipagham-favicon-32.png',
+          'isipagham-apple-touch-icon.png',
+          'isipagham-icon-192.png',
+          'isipagham-icon-512.png',
+          'isipagham-maskable-512.png',
           'favicon-32x32.png',
           'apple-touch-icon.png',
           'pwa-192x192.png',
@@ -35,19 +40,19 @@ export default defineConfig(() => {
           background_color: '#F2F2F7',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: '/isipagham-icon-192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: '/isipagham-icon-512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: '/isipagham-maskable-512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',

@@ -95,8 +95,8 @@ export async function showDueCardsNotification(
       if (reg && typeof reg.showNotification === 'function') {
         await reg.showNotification(title, {
           body,
-          icon: '/pwa-192x192.png',
-          badge: '/pwa-192x192.png',
+          icon: '/isipagham-icon-192.png',
+          badge: '/isipagham-icon-192.png',
           data: { url: targetUrl, notifId: notifId || '', title, body },
         });
         return { ok: true, message: 'Reminder notification sent!' };
@@ -105,7 +105,7 @@ export async function showDueCardsNotification(
 
     const notif = new Notification(title, {
       body,
-      icon: '/pwa-192x192.png',
+      icon: '/isipagham-icon-192.png',
     });
     notif.onclick = () => {
       try {
