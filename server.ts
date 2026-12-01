@@ -328,8 +328,33 @@ async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        watch: null,
+      },
       appType: 'spa',
+      plugins: [
+        {
+          name: 'disable-hmr-websocket',
+          enforce: 'post',
+          transform(code: string, id: string) {
+            if (
+              id.includes('vite/dist/client/') &&
+              code.includes('const createWebSocketModuleRunnerTransport = (options) => {')
+            ) {
+              return {
+                code: code.replace(
+                  'const createWebSocketModuleRunnerTransport = (options) => {',
+                  'const createWebSocketModuleRunnerTransport = () => ({ async connect() {}, disconnect() {}, send() {} }); const _disabledWebSocketModuleRunnerTransport = (options) => {'
+                ),
+                map: null,
+              };
+            }
+          },
+        },
+      ],
     });
     app.use(vite.middlewares);
   } else {
