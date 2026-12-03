@@ -22,7 +22,7 @@ export const Logo: React.FC<LogoProps> = ({
   return (
     <span className={`inline-flex items-center gap-2 shrink-0 leading-none ${className}`}>
       <img
-        src={src || '/isipagham-icon-192.png'}
+        src={src || `${import.meta.env.BASE_URL}isipagham-icon-192.png`}
         alt="IsipAgham mascot logo"
         className={`${SIZE_CLASSES[size]} rounded-xl object-contain shrink-0 block`}
         referrerPolicy="no-referrer"

@@ -6,7 +6,9 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const base = process.env.VITE_BASE_PATH || '/';
   return {
+    base,
     plugins: [
       react(),
       tailwindcss(),
@@ -27,32 +29,32 @@ export default defineConfig(() => {
           'dog-logo.jpg',
         ],
         manifest: {
-          id: '/',
+          id: base,
           name: 'IsipAgham',
           short_name: 'IsipAgham',
           description:
             'Aral Physics, libre para sa lahat. Free Grade 12 DepEd Physics 1, 2, and 3 study companion.',
-          start_url: '/',
-          scope: '/',
+          start_url: base,
+          scope: base,
           display: 'standalone',
           orientation: 'portrait-primary',
           theme_color: '#007AFF',
           background_color: '#F2F2F7',
           icons: [
             {
-              src: '/isipagham-icon-192.png',
+              src: `${base}isipagham-icon-192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/isipagham-icon-512.png',
+              src: `${base}isipagham-icon-512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/isipagham-maskable-512.png',
+              src: `${base}isipagham-maskable-512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -63,12 +65,12 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,webp,woff,woff2,json}'],
           globIgnores: ['assets/aistudio/**'],
-          importScripts: ['/firebase-messaging-sw.js'],
+          importScripts: [`${base}firebase-messaging-sw.js`],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
-          navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/__/, /^\/firebase-messaging-sw\.js$/],
+          navigateFallback: `${base}index.html`,
+          navigateFallbackDenylist: [/^\/api\//, /^\/__/, /firebase-messaging-sw\.js$/],
           runtimeCaching: [
             {
               urlPattern: ({ url }) => url.pathname.startsWith('/api/'),

@@ -259,7 +259,7 @@ export default function App() {
           <IosLaunchEffect />
           <IosAuthTransition />
           <IosDynamicIsland />
-          <BrowserRouter>
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
             <AppRoutes />
           </BrowserRouter>
         </AuthProvider>

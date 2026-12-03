@@ -76,11 +76,8 @@ export function useIosInteractiveEffects(): void {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    let rafId: number | null = null;
     let scrollRafId: number | null = null;
-    let activeCard: HTMLElement | null = null;
-    let pendingX = 50;
-    let pendingY = 50;
+    let activeTouchAnim: Animation | null = null;
 
     const updateScrollAttr = () => {
       scrollRafId = null;
@@ -101,9 +98,11 @@ export function useIosInteractiveEffects(): void {
     updateScrollAttr();
 
     const rippleEl = document.createElement('span');
-    rippleEl.style.display = 'none';
+    rippleEl.className = 'ios-touch-ripple';
+    rippleEl.style.opacity = '0';
+    rippleEl.style.left = '-100px';
+    rippleEl.style.top = '-100px';
     document.body.appendChild(rippleEl);
-    let rippleTimer: number | null = null;
 
     const handlePointerDown = (e: PointerEvent) => {
       if (e.button > 0) return;
@@ -131,89 +130,35 @@ export function useIosInteractiveEffects(): void {
         }
       }
 
-      if (prefersReducedMotion() || prefersReducedTransparency()) return;
+      if (!isTouch || prefersReducedMotion() || prefersReducedTransparency()) return;
 
       const x = e.clientX;
       const y = e.clientY;
       if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) return;
 
-      if (rippleTimer !== null) window.clearTimeout(rippleTimer);
-      rippleEl.className = '';
-      rippleEl.style.display = 'block';
       rippleEl.style.left = `${x}px`;
       rippleEl.style.top = `${y}px`;
-      // Trigger restart with zero node allocation
-      void rippleEl.offsetWidth;
-      rippleEl.className = isTouch ? 'ios-touch-ripple' : 'ios-touch-ripple ios-touch-ripple-fine';
-
-      rippleTimer = window.setTimeout(() => {
-        rippleEl.style.display = 'none';
-        rippleEl.className = '';
-        rippleTimer = null;
-      }, 360);
-    };
-
-    const flushSpotlight = () => {
-      rafId = null;
-      if (activeCard) {
-        activeCard.style.setProperty('--glass-mx', `${pendingX}%`);
-        activeCard.style.setProperty('--glass-my', `${pendingY}%`);
-      }
-    };
-
-    const handlePointerMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' || prefersReducedMotion() || prefersReducedTransparency()) {
-        return;
-      }
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-
-      const card = target.closest(
-        '.liquid-glass, .liquid-glass-strong, .liquid-dock, .liquid-btn-primary, .liquid-btn-outline, .apple-surface'
-      ) as HTMLElement | null;
-
-      if (!card) {
-        if (activeCard) {
-          activeCard.style.removeProperty('--glass-mx');
-          activeCard.style.removeProperty('--glass-my');
-          activeCard = null;
-        }
-        return;
-      }
-
-      if (activeCard && activeCard !== card) {
-        activeCard.style.removeProperty('--glass-mx');
-        activeCard.style.removeProperty('--glass-my');
-      }
-      activeCard = card;
-
-      const rect = card.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-
-      pendingX = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
-      pendingY = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
-
-      if (rafId === null) {
-        rafId = window.requestAnimationFrame(flushSpotlight);
+      if (typeof rippleEl.animate === 'function') {
+        activeTouchAnim?.cancel();
+        activeTouchAnim = rippleEl.animate(
+          [
+            { opacity: 0.52, transform: 'translate(-50%, -50%) scale(0.28)' },
+            { opacity: 0, transform: 'translate(-50%, -50%) scale(1.9)' },
+          ],
+          { duration: 280, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'forwards' }
+        );
       }
     };
 
     document.addEventListener('pointerdown', handlePointerDown, { passive: true, capture: true });
-    document.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('scroll', handleScroll, { passive: true });
 
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown, { capture: true });
-      document.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('scroll', handleScroll);
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (scrollRafId !== null) window.cancelAnimationFrame(scrollRafId);
-      if (rippleTimer !== null) window.clearTimeout(rippleTimer);
+      activeTouchAnim?.cancel();
       rippleEl.remove();
-      if (activeCard) {
-        activeCard.style.removeProperty('--glass-mx');
-        activeCard.style.removeProperty('--glass-my');
-      }
       delete document.documentElement.dataset.iosScrolled;
     };
   }, []);
