@@ -23,6 +23,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { ALL_LESSONS } from '../../data/lessons';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { triggerIosIsland } from '../../lib/iosEffects';
+import { prefetchRoute } from '../../lib/routePrefetch';
 import type { PhysicsCourse } from '../../types';
 import { Logo } from '../ui/Logo';
 import { OfflineBanner } from '../ui/OfflineBanner';
@@ -210,15 +211,17 @@ export const AppShell: React.FC = () => {
                 key={to}
                 to={to}
                 end={end}
+                onPointerEnter={() => prefetchRoute(to)}
+                onTouchStart={() => prefetchRoute(to)}
                 className={({ isActive }) =>
-                  `group flex items-center gap-3 px-3 min-h-[42px] rounded-[16px] text-sm font-semibold transition-all duration-200 whitespace-nowrap ${
+                  `group flex items-center gap-3 px-3 min-h-[42px] rounded-[16px] text-sm font-semibold transition-colors duration-100 whitespace-nowrap ${
                     isActive
                       ? 'liquid-lens-active'
                       : 'text-slate-700 dark:text-slate-200 hover:bg-white/55 dark:hover:bg-white/10 hover:text-slate-950 dark:hover:text-white'
                   }`
                 }
               >
-                <span className="h-7 w-7 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+                <span className="h-7 w-7 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-100 group-hover:scale-105">
                   <Icon className="h-5.5 w-5.5" />
                 </span>
                 <span>{label}</span>
@@ -632,10 +635,7 @@ export const AppShell: React.FC = () => {
               : 'pt-[calc(7.5rem+env(safe-area-inset-top))] sm:pt-[calc(7rem+env(safe-area-inset-top))] lg:pt-[7.25rem]'
           }`}
         >
-          <div
-            key={location.pathname}
-            className="ios-workspace-enter w-full max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-5"
-          >
+          <div className="w-full max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-5">
             <Outlet />
           </div>
         </main>
@@ -652,15 +652,17 @@ export const AppShell: React.FC = () => {
               key={to}
               to={to}
               end={end}
+              onPointerEnter={() => prefetchRoute(to)}
+              onTouchStart={() => prefetchRoute(to)}
               className={({ isActive }) =>
-                `group flex flex-col items-center justify-center gap-0.5 rounded-full min-h-[44px] min-w-0 text-[10px] font-semibold transition-all duration-200 [transition-timing-function:cubic-bezier(0.22,1.25,0.36,1)] active:scale-[0.92] ${
+                `group flex flex-col items-center justify-center gap-0.5 rounded-full min-h-[44px] min-w-0 text-[10px] font-semibold transition-[background-color,color,transform] duration-100 active:scale-[0.94] ${
                   isActive
                     ? 'liquid-lens-active'
                     : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
                 }`
               }
             >
-              <Icon className="h-5 w-5 shrink-0 transition-transform duration-200 group-active:scale-90" />
+              <Icon className="h-5 w-5 shrink-0 transition-transform duration-100 group-active:scale-90" />
               <span className="truncate max-w-full px-1 leading-tight">{mobileLabel}</span>
             </NavLink>
           ))}

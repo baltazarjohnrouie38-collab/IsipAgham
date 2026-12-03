@@ -21,10 +21,18 @@ import { FlashcardsTab } from '../components/study/FlashcardsTab';
 import { QuizTab } from '../components/study/QuizTab';
 import { TimerTab } from '../components/study/TimerTab';
 import { ProgressTab } from '../components/study/ProgressTab';
+import { InteractiveLabTab } from '../components/study/InteractiveLabTab';
 
-type StudyTabKey = 'materials' | 'flashcards' | 'quiz' | 'timer' | 'progress';
+type StudyTabKey = 'materials' | 'flashcards' | 'quiz' | 'interactive' | 'timer' | 'progress';
 
-const VALID_TABS: StudyTabKey[] = ['materials', 'flashcards', 'quiz', 'timer', 'progress'];
+const VALID_TABS: StudyTabKey[] = [
+  'materials',
+  'flashcards',
+  'quiz',
+  'interactive',
+  'timer',
+  'progress',
+];
 
 export const StudyPage: React.FC = () => {
   const { user, profile } = useAuth();
@@ -96,6 +104,7 @@ export const StudyPage: React.FC = () => {
             { key: 'materials', label: `Materials (${materials.length})` },
             { key: 'flashcards', label: `Flashcards & Sets (${studySets.length})` },
             { key: 'quiz', label: 'Quizzes' },
+            { key: 'interactive', label: 'Interactive Labs' },
             { key: 'timer', label: 'Timer' },
             { key: 'progress', label: 'Dashboard & Rank' },
           ] as const
@@ -105,7 +114,7 @@ export const StudyPage: React.FC = () => {
             type="button"
             data-sound="tab"
             onClick={() => switchTab(item.key)}
-            className={`px-3.5 min-h-[44px] rounded-full text-xs sm:text-sm font-semibold transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3.5 min-h-[44px] rounded-full text-xs sm:text-sm font-semibold transition-colors duration-100 whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === item.key
                 ? 'liquid-lens-active text-[#007AFF] dark:text-[#4DA3FF]'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -148,6 +157,8 @@ export const StudyPage: React.FC = () => {
             onGoToMaterials={() => switchTab('materials')}
           />
         )}
+
+        {activeTab === 'interactive' && <InteractiveLabTab />}
 
         {activeTab === 'timer' && <TimerTab sessions={sessions} />}
 

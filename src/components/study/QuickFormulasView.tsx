@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowDownRight,
   BookOpen,
   Check,
   ChevronDown,
@@ -18,6 +19,7 @@ import {
 import { ALL_LESSONS } from '../../data/lessons';
 import type { PhysicsCourse } from '../../types';
 import { Card } from '../ui/Card';
+import { CourseDropdown, type CourseDropdownOption } from '../ui/CourseDropdown';
 import { MathInline, MathText } from '../ui/MathText';
 
 interface QuickFormulasViewProps {
@@ -26,19 +28,30 @@ interface QuickFormulasViewProps {
   onNavigateLesson?: () => void;
 }
 
-const COURSE_OPTIONS: Array<{ key: 'all' | PhysicsCourse; label: string }> = [
-  { key: 'all', label: `All (${ALL_LESSONS.length})` },
+const COURSE_OPTIONS: CourseDropdownOption<'all' | PhysicsCourse>[] = [
   {
-    key: 'Physics 1',
-    label: `Physics 1 (${ALL_LESSONS.filter((l) => l.course === 'Physics 1').length})`,
+    value: 'all',
+    label: 'All Courses',
+    count: ALL_LESSONS.length,
+    subtitle: 'Physics 1, 2, and 3 equations',
   },
   {
-    key: 'Physics 2',
-    label: `Physics 2 (${ALL_LESSONS.filter((l) => l.course === 'Physics 2').length})`,
+    value: 'Physics 1',
+    label: 'Physics 1',
+    count: ALL_LESSONS.filter((l) => l.course === 'Physics 1').length,
+    subtitle: 'Kinematics, Dynamics & SHM',
   },
   {
-    key: 'Physics 3',
-    label: `Physics 3 (${ALL_LESSONS.filter((l) => l.course === 'Physics 3').length})`,
+    value: 'Physics 2',
+    label: 'Physics 2',
+    count: ALL_LESSONS.filter((l) => l.course === 'Physics 2').length,
+    subtitle: 'Gravity, Fluids & Thermodynamics',
+  },
+  {
+    value: 'Physics 3',
+    label: 'Physics 3',
+    count: ALL_LESSONS.filter((l) => l.course === 'Physics 3').length,
+    subtitle: 'Electricity & Electromagnetism',
   },
 ];
 
@@ -50,8 +63,11 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
   const [selectedCourse, setSelectedCourse] = useState<'all' | PhysicsCourse>(initialCourse);
   const [selectedTopicId, setSelectedTopicId] = useState<string>('all');
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [showConstants, setShowConstants] = useState(!compact);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
 
   const courseTopics = useMemo(
     () =>
@@ -61,54 +77,87 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
     [selectedCourse]
   );
 
-  const normalizedQuery = query.trim().toLowerCase();
-
-  const filteredGroups = useMemo(() => {
-    const baseGroups =
+  const visibleGroups = useMemo(
+    () =>
       selectedTopicId === 'all'
         ? courseTopics
-        : courseTopics.filter((group) => group.id === selectedTopicId);
+        : courseTopics.filter((group) => group.id === selectedTopicId),
+    [courseTopics, selectedTopicId]
+  );
 
-    if (!normalizedQuery) return baseGroups;
+  const normalizedQuery = query.trim().toLowerCase();
 
-    return baseGroups
-      .map((group) => {
-        const groupMatches =
-          group.title.toLowerCase().includes(normalizedQuery) ||
-          group.subtitle.toLowerCase().includes(normalizedQuery) ||
-          group.course.toLowerCase().includes(normalizedQuery);
+  const searchMatches = useMemo(() => {
+    if (!normalizedQuery) return [];
+    const results: FormulaEntry[] = [];
+    for (const group of courseTopics) {
+      const groupMatches =
+        group.title.toLowerCase().includes(normalizedQuery) ||
+        group.subtitle.toLowerCase().includes(normalizedQuery) ||
+        group.course.toLowerCase().includes(normalizedQuery);
 
-        const matchingEntries = groupMatches
-          ? group.entries
-          : group.entries.filter((entry) => {
-              const haystack = [
-                entry.lesson.code,
-                entry.lesson.title,
-                entry.lesson.course,
-                entry.lesson.objective,
-                entry.lesson.keyFormula,
-                entry.variables,
-                entry.keywords,
-                entry.topicTitle,
-              ]
-                .join(' ')
-                .toLowerCase();
-              return haystack.includes(normalizedQuery);
-            });
+      for (const entry of group.entries) {
+        if (groupMatches) {
+          results.push(entry);
+          continue;
+        }
+        const haystack = [
+          entry.lesson.code,
+          entry.lesson.title,
+          entry.lesson.course,
+          entry.lesson.objective,
+          entry.lesson.keyFormula,
+          entry.variables,
+          entry.keywords,
+          entry.topicTitle,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (haystack.includes(normalizedQuery)) {
+          results.push(entry);
+        }
+      }
+      if (results.length >= 10) break;
+    }
+    return results.slice(0, 10);
+  }, [courseTopics, normalizedQuery]);
 
-        return { ...group, entries: matchingEntries };
-      })
-      .filter((group) => group.entries.length > 0);
-  }, [courseTopics, selectedTopicId, normalizedQuery]);
+  useEffect(() => {
+    if (!searchOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [searchOpen]);
 
-  const totalMatchingFormulas = useMemo(
-    () => filteredGroups.reduce((sum, group) => sum + group.entries.length, 0),
-    [filteredGroups]
+  const totalDisplayedFormulas = useMemo(
+    () => visibleGroups.reduce((sum, group) => sum + group.entries.length, 0),
+    [visibleGroups]
   );
 
   const handleSelectCourse = (course: 'all' | PhysicsCourse) => {
     setSelectedCourse(course);
     setSelectedTopicId('all');
+  };
+
+  const jumpToFormula = (entry: FormulaEntry) => {
+    setSelectedTopicId('all');
+    setSearchOpen(false);
+    setHighlightedId(entry.lesson.id);
+
+    window.requestAnimationFrame(() => {
+      const targetEl = document.getElementById(`formula-card-${entry.lesson.id}`);
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+
+    window.setTimeout(() => {
+      setHighlightedId((prev) => (prev === entry.lesson.id ? null : prev));
+    }, 2200);
   };
 
   const handleCopyText = async (id: string, text: string) => {
@@ -129,41 +178,41 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
 
   return (
     <div className={compact ? 'space-y-4' : 'space-y-5'}>
-      {/* Course Filter & Search Bar */}
+      {/* Course Dropdown & Search Dropdown */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div
-          className="flex items-center gap-1 p-1 rounded-full liquid-glass w-full lg:w-fit overflow-x-auto no-scrollbar"
-          role="tablist"
-          aria-label="Filter formulas by physics course"
-        >
-          {COURSE_OPTIONS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              role="tab"
-              aria-selected={selectedCourse === item.key}
-              data-sound="tab"
-              onClick={() => handleSelectCourse(item.key)}
-              className={`px-3.5 min-h-[40px] rounded-full text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                selectedCourse === item.key
-                  ? 'liquid-lens-active text-[#007AFF] dark:text-[#4DA3FF]'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <CourseDropdown
+          value={selectedCourse}
+          options={COURSE_OPTIONS}
+          onChange={handleSelectCourse}
+          prefixLabel="Course"
+          ariaLabel="Filter formulas by physics course"
+          className="lg:w-72"
+        />
 
-        <div className="relative w-full lg:w-80 shrink-0">
+        <div ref={searchBoxRef} className="relative w-full lg:w-88 shrink-0">
           <Search
             className="h-4 w-4 text-slate-400 dark:text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
             type="search"
+            role="combobox"
+            aria-expanded={searchOpen && Boolean(normalizedQuery)}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onFocus={() => {
+              if (query.trim()) setSearchOpen(true);
+            }}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSearchOpen(Boolean(e.target.value.trim()));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setSearchOpen(false);
+              if (e.key === 'Enter' && searchMatches[0]) {
+                e.preventDefault();
+                jumpToFormula(searchMatches[0]);
+              }
+            }}
             placeholder="Search formula, symbol, or topic..."
             aria-label="Search formulas"
             className="w-full h-11 pl-10 pr-10 rounded-full liquid-glass text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-4 focus:ring-[#007AFF]/20"
@@ -171,12 +220,71 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
           {query && (
             <button
               type="button"
-              onClick={() => setQuery('')}
+              onClick={() => {
+                setQuery('');
+                setSearchOpen(false);
+              }}
               aria-label="Clear formula search"
               className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
+          )}
+
+          {searchOpen && normalizedQuery && (
+            <div
+              role="listbox"
+              aria-label="Matching formulas"
+              className="animate-pop origin-top absolute left-0 right-0 mt-1.5 rounded-[22px] liquid-glass-strong p-1.5 z-40 shadow-2xl max-h-80 overflow-y-auto"
+            >
+              {searchMatches.length === 0 ? (
+                <div className="px-3.5 py-4 text-center space-y-1">
+                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    No formulas match &ldquo;{query.trim()}&rdquo;
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Try Newton, Bernoulli, Faraday, velocity, or buoyancy.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Jump to formula ({searchMatches.length} found)
+                  </div>
+                  <div className="space-y-0.5">
+                    {searchMatches.map((entry) => (
+                      <button
+                        key={entry.lesson.id}
+                        type="button"
+                        role="option"
+                        aria-selected={false}
+                        data-cursor="Jump"
+                        onClick={() => jumpToFormula(entry)}
+                        className="w-full text-left px-3 py-2.5 rounded-[14px] hover:bg-[#007AFF]/10 dark:hover:bg-sky-400/15 transition-colors duration-75 cursor-pointer flex items-start justify-between gap-2.5"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[11px] font-bold text-[#007AFF] dark:text-sky-400 tabular-nums">
+                              {entry.lesson.code}
+                            </span>
+                            <span className="text-xs sm:text-sm font-semibold text-slate-950 dark:text-white truncate">
+                              {entry.lesson.title}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-700 dark:text-slate-200 truncate">
+                            <MathInline text={entry.lesson.keyFormula} />
+                          </div>
+                        </div>
+                        <ArrowDownRight
+                          className="h-4 w-4 text-[#007AFF] dark:text-sky-400 shrink-0 mt-1"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -273,8 +381,8 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
       {/* Active Result Summary */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 px-0.5 tabular-nums">
         <span>
-          Showing {totalMatchingFormulas} {totalMatchingFormulas === 1 ? 'formula' : 'formulas'} across{' '}
-          {filteredGroups.length} {filteredGroups.length === 1 ? 'topic' : 'topics'}
+          Showing {totalDisplayedFormulas} {totalDisplayedFormulas === 1 ? 'formula' : 'formulas'} across{' '}
+          {visibleGroups.length} {visibleGroups.length === 1 ? 'topic' : 'topics'}
         </span>
         {(selectedCourse !== 'all' || selectedTopicId !== 'all' || normalizedQuery) && (
           <button
@@ -283,6 +391,7 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
               setSelectedCourse('all');
               setSelectedTopicId('all');
               setQuery('');
+              setSearchOpen(false);
             }}
             className="font-semibold text-[#007AFF] dark:text-sky-400 hover:underline cursor-pointer whitespace-nowrap"
           >
@@ -292,119 +401,100 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
       </div>
 
       {/* Categorized Topic Sections */}
-      {filteredGroups.length === 0 ? (
-        <Card className="text-center py-10 space-y-3">
-          <p className="text-base font-semibold text-slate-900 dark:text-white">
-            No formulas match &ldquo;{query.trim()}&rdquo;
-          </p>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Try searching by topic name (such as kinematics, buoyancy, or circuits), scientist (Newton, Bernoulli, Faraday), or symbol.
-          </p>
-          <div>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCourse('all');
-                setSelectedTopicId('all');
-                setQuery('');
-              }}
-              className="liquid-btn-outline px-4 min-h-[40px] rounded-full text-xs sm:text-sm font-semibold cursor-pointer"
-            >
-              Show All Formulas
-            </button>
-          </div>
-        </Card>
-      ) : (
-        <div className={compact ? 'space-y-5' : 'space-y-7'}>
-          {filteredGroups.map((group) => (
-            <section key={group.id} className="space-y-2.5">
-              {/* Clean Editorial Section Header — zero static pill boxes */}
-              <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 px-0.5">
-                <div className="space-y-0.5 min-w-0">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#007AFF] dark:text-sky-400">
-                    <span>{group.course}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">
-                      {group.entries.length} {group.entries.length === 1 ? 'formula' : 'formulas'}
-                    </span>
-                  </div>
-                  <h2 className="font-display text-lg sm:text-xl font-bold text-slate-950 dark:text-white">
-                    {group.title}
-                  </h2>
+      <div className={compact ? 'space-y-5' : 'space-y-7'}>
+        {visibleGroups.map((group) => (
+          <section key={group.id} className="space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 px-0.5">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#007AFF] dark:text-sky-400">
+                  <span>{group.course}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">
+                    {group.entries.length} {group.entries.length === 1 ? 'formula' : 'formulas'}
+                  </span>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-                  {group.subtitle}
-                </p>
+                <h2 className="font-display text-lg sm:text-xl font-bold text-slate-950 dark:text-white">
+                  {group.title}
+                </h2>
               </div>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                {group.subtitle}
+              </p>
+            </div>
 
-              <Card
-                padding="none"
-                className="divide-y divide-slate-900/10 dark:divide-white/10 overflow-hidden"
-              >
-                {group.entries.map((entry) => {
-                  const isCopied = copiedId === entry.lesson.id;
-                  return (
-                    <article
-                      key={entry.lesson.id}
-                      className="p-4 sm:px-5 sm:py-4 space-y-2.5 hover:bg-white/40 dark:hover:bg-white/[0.03] transition-colors"
-                    >
-                      <div className="flex flex-col min-[420px]:flex-row min-[420px]:items-start justify-between gap-2.5 sm:gap-3">
-                        <div className="flex-1 min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                            <span className="font-mono text-xs font-bold text-[#007AFF] dark:text-sky-400 tabular-nums">
-                              {entry.lesson.code}
-                            </span>
-                            <h3 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white">
-                              {entry.lesson.title}
-                            </h3>
-                          </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                            <MathInline text={entry.variables} />
-                          </p>
+            <Card
+              padding="none"
+              className="divide-y divide-slate-900/10 dark:divide-white/10 overflow-hidden"
+            >
+              {group.entries.map((entry) => {
+                const isCopied = copiedId === entry.lesson.id;
+                const isHighlighted = highlightedId === entry.lesson.id;
+                return (
+                  <article
+                    key={entry.lesson.id}
+                    id={`formula-card-${entry.lesson.id}`}
+                    className={`p-4 sm:px-5 sm:py-4 space-y-2.5 transition-colors duration-150 ${
+                      isHighlighted
+                        ? 'bg-blue-50/90 dark:bg-blue-950/50 ring-2 ring-inset ring-[#007AFF]/50'
+                        : 'hover:bg-white/40 dark:hover:bg-white/[0.03]'
+                    }`}
+                  >
+                    <div className="flex flex-col min-[420px]:flex-row min-[420px]:items-start justify-between gap-2.5 sm:gap-3">
+                      <div className="flex-1 min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="font-mono text-xs font-bold text-[#007AFF] dark:text-sky-400 tabular-nums">
+                            {entry.lesson.code}
+                          </span>
+                          <h3 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white">
+                            {entry.lesson.title}
+                          </h3>
                         </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleCopyEntry(entry)}
-                            aria-label={`Copy formula for ${entry.lesson.code} ${entry.lesson.title}`}
-                            className="min-h-[36px] px-2.5 rounded-full border border-slate-900/10 dark:border-white/15 bg-white/70 dark:bg-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#007AFF]/50 hover:text-[#007AFF] dark:hover:text-sky-400 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                          >
-                            {isCopied ? (
-                              <>
-                                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                                <span>Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span className="hidden sm:inline">Copy</span>
-                              </>
-                            )}
-                          </button>
-
-                          <Link
-                            to={`/lessons/${entry.lesson.id}`}
-                            onClick={() => onNavigateLesson?.()}
-                            className="min-h-[36px] px-3 rounded-full border border-slate-900/10 dark:border-white/15 bg-white/70 dark:bg-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#007AFF]/50 hover:text-[#007AFF] dark:hover:text-sky-400 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                          >
-                            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Lesson</span>
-                          </Link>
-                        </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                          <MathInline text={entry.variables} />
+                        </p>
                       </div>
 
-                      <div className="text-sm sm:text-base text-slate-950 dark:text-slate-100">
-                        <MathText text={entry.lesson.keyFormula} />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyEntry(entry)}
+                          aria-label={`Copy formula for ${entry.lesson.code} ${entry.lesson.title}`}
+                          className="min-h-[36px] px-2.5 rounded-full border border-slate-900/10 dark:border-white/15 bg-white/70 dark:bg-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#007AFF]/50 hover:text-[#007AFF] dark:hover:text-sky-400 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          {isCopied ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span className="hidden sm:inline">Copy</span>
+                            </>
+                          )}
+                        </button>
+
+                        <Link
+                          to={`/lessons/${entry.lesson.id}`}
+                          onClick={() => onNavigateLesson?.()}
+                          className="min-h-[36px] px-3 rounded-full border border-slate-900/10 dark:border-white/15 bg-white/70 dark:bg-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#007AFF]/50 hover:text-[#007AFF] dark:hover:text-sky-400 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Lesson</span>
+                        </Link>
                       </div>
-                    </article>
-                  );
-                })}
-              </Card>
-            </section>
-          ))}
-        </div>
-      )}
+                    </div>
+
+                    <div className="text-sm sm:text-base text-slate-950 dark:text-slate-100">
+                      <MathText text={entry.lesson.keyFormula} />
+                    </div>
+                  </article>
+                );
+              })}
+            </Card>
+          </section>
+        ))}
+      </div>
     </div>
   );
 };

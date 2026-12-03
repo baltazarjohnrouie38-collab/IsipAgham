@@ -16,6 +16,7 @@ import {
 import { useAuth, getLocalDateKey } from '../contexts/AuthContext';
 import { useNotifications } from '../contexts/NotificationContext';
 import { ALL_LESSONS } from '../data/lessons';
+import { prefetchRoute } from '../lib/routePrefetch';
 import { subscribeLeaderboard } from '../lib/studyService';
 import type { LeaderboardEntry } from '../types';
 import { Button } from '../components/ui/Button';
@@ -198,7 +199,9 @@ export const HomePage: React.FC = () => {
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2 sm:gap-2.5 w-full max-w-md sm:max-w-none">
           <Link
             to="/lessons"
-            className="liquid-btn-primary min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,filter] duration-200 whitespace-nowrap shrink-0"
+            onPointerEnter={() => prefetchRoute('/lessons')}
+            onTouchStart={() => prefetchRoute('/lessons')}
+            className="liquid-btn-primary min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,filter] duration-100 whitespace-nowrap shrink-0"
           >
             <LessonsGraphicIcon className="h-5 w-5 shrink-0" />
             <span className="truncate">{ALL_LESSONS.length} Lessons</span>
@@ -206,7 +209,9 @@ export const HomePage: React.FC = () => {
 
           <Link
             to="/study?tab=materials"
-            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-200 whitespace-nowrap shrink-0"
+            onPointerEnter={() => prefetchRoute('/study')}
+            onTouchStart={() => prefetchRoute('/study')}
+            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-100 whitespace-nowrap shrink-0"
           >
             <UploadGraphicIcon className="h-5 w-5 shrink-0" />
             <span className="truncate">Upload File</span>
@@ -214,7 +219,9 @@ export const HomePage: React.FC = () => {
 
           <Link
             to="/study?tab=materials&mode=text"
-            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-200 whitespace-nowrap shrink-0"
+            onPointerEnter={() => prefetchRoute('/study')}
+            onTouchStart={() => prefetchRoute('/study')}
+            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-100 whitespace-nowrap shrink-0"
           >
             <NotesGraphicIcon className="h-5 w-5 shrink-0" />
             <span className="truncate">Paste Notes</span>
@@ -222,7 +229,9 @@ export const HomePage: React.FC = () => {
 
           <Link
             to="/visualizer"
-            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-200 whitespace-nowrap shrink-0"
+            onPointerEnter={() => prefetchRoute('/visualizer')}
+            onTouchStart={() => prefetchRoute('/visualizer')}
+            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-100 whitespace-nowrap shrink-0"
           >
             <VisualizerGraphicIcon className="h-5 w-5 shrink-0" />
             <span className="truncate">3D Visualizer</span>

@@ -29,6 +29,7 @@ import { AlertBanner } from '../components/ui/AlertBanner';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { MathInline, MathText } from '../components/ui/MathText';
+import { LessonInteractiveActivity } from '../components/study/LessonInteractiveActivity';
 
 export const LessonDetailPage: React.FC = () => {
   const { lessonId } = useParams<{ lessonId: string }>();
@@ -366,6 +367,9 @@ export const LessonDetailPage: React.FC = () => {
           Final Answer: <MathInline text={lesson.workedExample.finalAnswer} />
         </div>
       </Card>
+
+      {/* Interactive Physics Practice Activity */}
+      <LessonInteractiveActivity lesson={lesson} />
 
       {/* 2 Quick Check Questions */}
       <Card className="space-y-5">

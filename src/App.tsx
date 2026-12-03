@@ -7,6 +7,7 @@ import { IosAuthTransition } from './components/ui/IosAuthTransition';
 import { IosDynamicIsland } from './components/ui/IosDynamicIsland';
 import { IosLaunchEffect } from './components/ui/IosLaunchEffect';
 import { Logo } from './components/ui/Logo';
+import { InteractiveCursor } from './components/ui/InteractiveCursor';
 import { OfflineBanner } from './components/ui/OfflineBanner';
 import { PageSkeleton } from './components/ui/Skeleton';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -14,23 +15,20 @@ import { NotificationProvider } from './contexts/NotificationContext';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useIosInteractiveEffects } from './lib/iosEffects';
+import { pageLoaders, prefetchAllRoutes } from './lib/routePrefetch';
 import { useGlobalClickSound } from './lib/sound';
 import { AuthPage } from './pages/AuthPage';
 
-const loadLessonsPage = () => import('./pages/LessonsPage');
-const loadLessonDetailPage = () => import('./pages/LessonDetailPage');
-const loadFormulasPage = () => import('./pages/FormulasPage');
-
-const HomePage = lazy(() => import('./pages/HomePage'));
-const LessonsPage = lazy(loadLessonsPage);
-const LessonDetailPage = lazy(loadLessonDetailPage);
-const FormulasPage = lazy(loadFormulasPage);
-const StudyPage = lazy(() => import('./pages/StudyPage'));
-const VisualizerPage = lazy(() => import('./pages/VisualizerPage'));
-const AiTutorPage = lazy(() => import('./pages/AiTutorPage'));
-const ProfilePage = lazy(() => import('./pages/ProfilePage'));
-const ChecklistPage = lazy(() => import('./pages/ChecklistPage'));
-const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+const HomePage = lazy(pageLoaders.home);
+const LessonsPage = lazy(pageLoaders.lessons);
+const LessonDetailPage = lazy(pageLoaders.lessonDetail);
+const FormulasPage = lazy(pageLoaders.formulas);
+const StudyPage = lazy(pageLoaders.study);
+const VisualizerPage = lazy(pageLoaders.visualizer);
+const AiTutorPage = lazy(pageLoaders.ai);
+const ProfilePage = lazy(pageLoaders.profile);
+const ChecklistPage = lazy(pageLoaders.checklist);
+const NotificationsPage = lazy(pageLoaders.notifications);
 
 const OfflineGuestLessonShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { darkMode, toggleDarkMode } = useTheme();
@@ -244,13 +242,11 @@ export default function App() {
   useEffect(() => {
     document.title = 'IsipAgham';
 
-    // Warm the core lesson chunks while online so offline lesson & formula review works immediately
+    // Warm all route chunks shortly after mount so clicking any nav icon is instant
     if (typeof navigator !== 'undefined' && navigator.onLine) {
       const timer = window.setTimeout(() => {
-        void loadLessonsPage().catch(() => undefined);
-        void loadLessonDetailPage().catch(() => undefined);
-        void loadFormulasPage().catch(() => undefined);
-      }, 1200);
+        prefetchAllRoutes();
+      }, 300);
       return () => window.clearTimeout(timer);
     }
   }, []);
@@ -259,6 +255,7 @@ export default function App() {
     <ErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
+          <InteractiveCursor />
           <IosLaunchEffect />
           <IosAuthTransition />
           <IosDynamicIsland />

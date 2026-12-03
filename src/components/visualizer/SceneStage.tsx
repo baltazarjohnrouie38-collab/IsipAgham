@@ -20,6 +20,10 @@ import {
   EyeOff,
   Maximize2,
   Minimize2,
+  Box,
+  Layers,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -30,8 +34,10 @@ import { Card } from '../ui/Card';
 import { MathInline } from '../ui/MathText';
 import { setPinDisplay } from './PhysicsPin';
 import { SceneScenarioStudio } from './SceneScenarioStudio';
+import { Fallback2DSimulation } from './Fallback2DSimulation';
 
 export type CameraPreset = 'iso' | 'front' | 'top';
+type CameraCommandType = CameraPreset | 'zoomIn' | 'zoomOut' | 'orbitLeft' | 'orbitRight';
 
 export interface PinDescriptor {
   id: string;
@@ -53,12 +59,17 @@ export function usePinOverlay() {
   return useContext(PinOverlayContext);
 }
 
+interface CanvasErrorBoundaryProps {
+  onErrorFallback: () => void;
+  children: React.ReactNode;
+}
+
 interface CanvasErrorBoundaryState {
   hasError: boolean;
 }
 
 class CanvasErrorBoundary extends Component<
-  { children: React.ReactNode },
+  CanvasErrorBoundaryProps,
   CanvasErrorBoundaryState
 > {
   state: CanvasErrorBoundaryState = { hasError: false };
@@ -67,61 +78,50 @@ class CanvasErrorBoundary extends Component<
     return { hasError: true };
   }
 
+  componentDidCatch() {
+    this.props.onErrorFallback();
+  }
+
   render() {
     if (this.state.hasError) {
-      return (
-        <div className="h-full w-full flex flex-col items-center justify-center gap-2 p-6 text-center bg-stone-100 dark:bg-[#0d0d0f]">
-          <AlertTriangle className="h-6 w-6 text-amber-600" aria-hidden="true" />
-          <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
-            3D WebGL viewport could not initialize on this browser.
-          </p>
-          <p className="text-xs text-slate-600 dark:text-neutral-400">
-            Try closing heavy tabs or reloading the page.
-          </p>
-        </div>
-      );
+      return null;
     }
     return this.props.children;
   }
 }
 
-let cachedSoftwareGl: boolean | null = null;
-
-function detectSoftwareGl(): boolean {
-  if (cachedSoftwareGl !== null) return cachedSoftwareGl;
-  if (typeof window === 'undefined') return false;
-  try {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
-    if (!gl) {
-      cachedSoftwareGl = true;
-      return true;
-    }
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) ?? '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    cachedSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-    return cachedSoftwareGl;
-  } catch {
-    cachedSoftwareGl = false;
-    return false;
-  }
+interface WebGLCapability {
+  supported: boolean;
+  softwareGl: boolean;
 }
 
-function checkWebGLSupport(): boolean {
-  if (typeof window === 'undefined') return true;
+let cachedWebGLCapability: WebGLCapability | null = null;
+
+function getWebGLCapability(): WebGLCapability {
+  if (cachedWebGLCapability !== null) return cachedWebGLCapability;
+  if (typeof window === 'undefined') {
+    return { supported: true, softwareGl: false };
+  }
   try {
     const canvas = document.createElement('canvas');
     const gl =
       window.WebGLRenderingContext &&
-      (canvas.getContext('webgl2') || canvas.getContext('webgl'));
-    if (gl && 'getExtension' in gl) {
-      (gl as WebGLRenderingContext).getExtension('WEBGL_lose_context')?.loseContext();
+      (canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: false }) ||
+        canvas.getContext('webgl', { failIfMajorPerformanceCaveat: false }));
+    if (!gl) {
+      cachedWebGLCapability = { supported: false, softwareGl: true };
+      return cachedWebGLCapability;
     }
-    return Boolean(gl);
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param) ?? '');
+    const softwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    cachedWebGLCapability = { supported: true, softwareGl };
+    return cachedWebGLCapability;
   } catch {
-    return false;
+    cachedWebGLCapability = { supported: false, softwareGl: true };
+    return cachedWebGLCapability;
   }
 }
 
@@ -130,20 +130,28 @@ const StudioEnvironment: React.FC<{ isSoftwareGl: boolean }> = ({ isSoftwareGl }
 
   useEffect(() => {
     if (isSoftwareGl) return;
-    const pmrem = new THREE.PMREMGenerator(gl);
-    const roomEnv = new RoomEnvironment();
-    const renderTarget = pmrem.fromScene(roomEnv);
+    let pmrem: THREE.PMREMGenerator | null = null;
+    let roomEnv: RoomEnvironment | null = null;
+    let renderTarget: THREE.WebGLRenderTarget | null = null;
     const prevEnv = scene.environment;
-    scene.environment = renderTarget.texture;
-    if ('environmentIntensity' in scene) {
-      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.72;
+
+    try {
+      pmrem = new THREE.PMREMGenerator(gl);
+      roomEnv = new RoomEnvironment();
+      renderTarget = pmrem.fromScene(roomEnv);
+      scene.environment = renderTarget.texture;
+      if ('environmentIntensity' in scene) {
+        (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.72;
+      }
+    } catch {
+      // Ignore environment lighting failure on constrained GPUs
     }
 
     return () => {
       scene.environment = prevEnv;
-      renderTarget.dispose();
-      roomEnv.dispose();
-      pmrem.dispose();
+      renderTarget?.dispose();
+      roomEnv?.dispose();
+      pmrem?.dispose();
     };
   }, [gl, scene, isSoftwareGl]);
 
@@ -151,10 +159,9 @@ const StudioEnvironment: React.FC<{ isSoftwareGl: boolean }> = ({ isSoftwareGl }
 };
 
 /**
- * Demand-driven render loop:
- * - Pauses completely (0% GPU/CPU) when `playing === false` and camera is stationary.
- * - Runs smooth hardware animation when `playing === true`.
- * - Paces software WebGL (~16 fps) so CPU rasterizers never lag the UI thread.
+ * Reliable animation driver:
+ * - On hardware GPUs with `playing === true`, Canvas uses `frameloop="always"` so frames never stall.
+ * - On software rasterizers or paused cameras, `frameloop="demand"` saves battery while still responding immediately.
  */
 const FrameLoopDriver: React.FC<{
   playing: boolean;
@@ -177,68 +184,107 @@ const FrameLoopDriver: React.FC<{
   }, []);
 
   useFrame(() => {
-    if (!playing) return;
-    if (isSoftwareGl) {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-      timerRef.current = window.setTimeout(() => {
-        timerRef.current = null;
-        invalidate();
-      }, 60);
-    } else {
-      invalidate();
+    if (!playing || !isSoftwareGl) return;
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
     }
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      invalidate();
+    }, 50);
   });
 
   return null;
 };
 
 interface CameraRigProps {
-  basePosition: [number, number, number];
-  baseTarget: [number, number, number];
-  command: { preset: CameraPreset; seq: number } | null;
+  posX: number;
+  posY: number;
+  posZ: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  command: { type: CameraCommandType; seq: number } | null;
   enableDamping: boolean;
 }
 
 const CameraRig: React.FC<CameraRigProps> = ({
-  basePosition,
-  baseTarget,
+  posX,
+  posY,
+  posZ,
+  targetX,
+  targetY,
+  targetZ,
   command,
   enableDamping,
 }) => {
   const { invalidate } = useThree();
   const orbitRef = useRef<OrbitControlsImpl | null>(null);
+  const initializedRef = useRef(false);
   const glideRef = useRef<{
     pos: THREE.Vector3;
     target: THREE.Vector3;
   } | null>(null);
 
+  // Set initial orbit target once per scene without fighting user dragging on re-renders
+  useEffect(() => {
+    const orbit = orbitRef.current;
+    if (!orbit || initializedRef.current) return;
+    orbit.target.set(targetX, targetY, targetZ);
+    orbit.update();
+    initializedRef.current = true;
+    invalidate();
+  }, [targetX, targetY, targetZ, invalidate]);
+
   useEffect(() => {
     if (!command) return;
-    const tx = baseTarget[0];
-    const ty = baseTarget[1];
-    const tz = baseTarget[2];
-    const dx = basePosition[0] - tx;
-    const dy = basePosition[1] - ty;
-    const dz = basePosition[2] - tz;
+    const orbit = orbitRef.current;
+    const dx = posX - targetX;
+    const dy = posY - targetY;
+    const dz = posZ - targetZ;
     const dist = Math.max(3.5, Math.hypot(dx, dy, dz));
 
+    if (
+      command.type === 'zoomIn' ||
+      command.type === 'zoomOut' ||
+      command.type === 'orbitLeft' ||
+      command.type === 'orbitRight'
+    ) {
+      if (!orbit) return;
+      const offset = orbit.object.position.clone().sub(orbit.target);
+      if (command.type === 'zoomIn') {
+        offset.multiplyScalar(0.82);
+      } else if (command.type === 'zoomOut') {
+        offset.multiplyScalar(1.22);
+      } else {
+        const theta = command.type === 'orbitLeft' ? -0.36 : 0.36;
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), theta);
+      }
+      const nextLen = THREE.MathUtils.clamp(offset.length(), 2.4, 30);
+      offset.setLength(nextLen);
+      glideRef.current = {
+        pos: orbit.target.clone().add(offset),
+        target: orbit.target.clone(),
+      };
+      invalidate();
+      return;
+    }
+
     let nextPos: [number, number, number];
-    if (command.preset === 'front') {
-      nextPos = [tx, ty + dist * 0.14, tz + dist];
-    } else if (command.preset === 'top') {
-      nextPos = [tx, ty + dist * 1.12, tz + 0.08];
+    if (command.type === 'front') {
+      nextPos = [targetX, targetY + dist * 0.14, targetZ + dist];
+    } else if (command.type === 'top') {
+      nextPos = [targetX, targetY + dist * 1.12, targetZ + 0.08];
     } else {
-      nextPos = [...basePosition];
+      nextPos = [posX, posY, posZ];
     }
 
     glideRef.current = {
       pos: new THREE.Vector3(...nextPos),
-      target: new THREE.Vector3(tx, ty, tz),
+      target: new THREE.Vector3(targetX, targetY, targetZ),
     };
     invalidate();
-  }, [command, basePosition, baseTarget, invalidate]);
+  }, [command, posX, posY, posZ, targetX, targetY, targetZ, invalidate]);
 
   useFrame((_, delta) => {
     const glide = glideRef.current;
@@ -247,13 +293,13 @@ const CameraRig: React.FC<CameraRigProps> = ({
 
     const dt = Math.min(delta, 0.05);
     const cam = orbit.object;
-    cam.position.x = THREE.MathUtils.damp(cam.position.x, glide.pos.x, 7.5, dt);
-    cam.position.y = THREE.MathUtils.damp(cam.position.y, glide.pos.y, 7.5, dt);
-    cam.position.z = THREE.MathUtils.damp(cam.position.z, glide.pos.z, 7.5, dt);
+    cam.position.x = THREE.MathUtils.damp(cam.position.x, glide.pos.x, 8, dt);
+    cam.position.y = THREE.MathUtils.damp(cam.position.y, glide.pos.y, 8, dt);
+    cam.position.z = THREE.MathUtils.damp(cam.position.z, glide.pos.z, 8, dt);
 
-    orbit.target.x = THREE.MathUtils.damp(orbit.target.x, glide.target.x, 7.5, dt);
-    orbit.target.y = THREE.MathUtils.damp(orbit.target.y, glide.target.y, 7.5, dt);
-    orbit.target.z = THREE.MathUtils.damp(orbit.target.z, glide.target.z, 7.5, dt);
+    orbit.target.x = THREE.MathUtils.damp(orbit.target.x, glide.target.x, 8, dt);
+    orbit.target.y = THREE.MathUtils.damp(orbit.target.y, glide.target.y, 8, dt);
+    orbit.target.z = THREE.MathUtils.damp(orbit.target.z, glide.target.z, 8, dt);
     orbit.update();
 
     if (
@@ -272,9 +318,10 @@ const CameraRig: React.FC<CameraRigProps> = ({
   return (
     <OrbitControls
       ref={orbitRef}
-      target={baseTarget}
+      makeDefault
       enableDamping={enableDamping}
       dampingFactor={0.08}
+      enablePan
       minDistance={2.2}
       maxDistance={32}
       onChange={() => invalidate()}
@@ -434,19 +481,23 @@ export const SceneStage: React.FC<SceneStageProps> = ({
   children,
 }) => {
   const { darkMode } = useTheme();
-  const [webglReady, setWebglReady] = useState(true);
+  const webglCap = useMemo(() => getWebGLCapability(), []);
+  const [renderMode, setRenderMode] = useState<'3d' | '2d'>(() =>
+    webglCap.supported ? '3d' : '2d'
+  );
+  const [webglError, setWebglError] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+  const [reset2dSeq, setReset2dSeq] = useState(0);
   const webglCleanupRef = useRef<(() => void) | null>(null);
   const [pins, setPins] = useState<PinDescriptor[]>([]);
   const [showPins, setShowPins] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [activePreset, setActivePreset] = useState<CameraPreset>('iso');
-  const [camCommand, setCamCommand] = useState<{ preset: CameraPreset; seq: number } | null>(null);
-
-  const isSoftwareGl = useMemo(() => detectSoftwareGl(), []);
+  const [camCommand, setCamCommand] = useState<{ type: CameraCommandType; seq: number } | null>(
+    null
+  );
 
   useEffect(() => {
-    setWebglReady(checkWebGLSupport());
     return () => {
       webglCleanupRef.current?.();
       webglCleanupRef.current = null;
@@ -472,43 +523,58 @@ export const SceneStage: React.FC<SceneStageProps> = ({
     [registerPin, unregisterPin]
   );
 
-  const triggerPreset = (preset: CameraPreset) => {
-    setActivePreset(preset);
-    setCamCommand((prev) => ({ preset, seq: (prev?.seq ?? 0) + 1 }));
+  const sendCameraCommand = (type: CameraCommandType) => {
+    if (type === 'iso' || type === 'front' || type === 'top') {
+      setActivePreset(type);
+    }
+    setCamCommand((prev) => ({ type, seq: (prev?.seq ?? 0) + 1 }));
+  };
+
+  const handleResetAll = () => {
+    setReset2dSeq((n) => n + 1);
+    onReset();
   };
 
   const bgHex = darkMode ? '#0d0d0f' : '#eef2f6';
+  const show2DMode = renderMode === '2d' || !webglCap.supported || webglError;
 
   return (
     <div className="space-y-4">
       <Card padding="none" className="overflow-hidden">
         <div
-          className={`relative w-full bg-stone-100 dark:bg-[#0d0d0f] transition-[height] duration-300 ${
+          data-canvas-stage="true"
+          data-cursor={show2DMode ? '2D Sim' : 'Drag 3D'}
+          style={{ touchAction: 'none' }}
+          className={`relative w-full bg-stone-100 dark:bg-[#0d0d0f] transition-[height] duration-150 ${
+            show2DMode ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+          } ${
             expanded
               ? 'h-[390px] min-[400px]:h-[440px] sm:h-[520px] lg:h-[600px]'
               : 'h-[290px] min-[400px]:h-[340px] sm:h-[420px] lg:h-[460px]'
           }`}
         >
-          {!webglReady ? (
-            <div className="h-full w-full flex flex-col items-center justify-center gap-2 p-6 text-center">
-              <AlertTriangle className="h-6 w-6 text-amber-600" aria-hidden="true" />
-              <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
-                WebGL is disabled in this browser.
-              </p>
-              <p className="text-xs text-slate-600 dark:text-neutral-400">
-                Enable hardware acceleration or WebGL to view interactive 3D simulations.
-              </p>
-            </div>
+          {show2DMode ? (
+            <Fallback2DSimulation
+              sceneId={sceneId}
+              playing={playing}
+              paramValues={paramValues}
+              resetKey={reset2dSeq}
+            />
           ) : (
             <PinOverlayContext.Provider value={overlayValue}>
-              <CanvasErrorBoundary>
+              <CanvasErrorBoundary
+                onErrorFallback={() => {
+                  setWebglError(true);
+                  setRenderMode('2d');
+                }}
+              >
                 <Canvas
-                  frameloop="demand"
-                  dpr={isSoftwareGl ? 1 : [1, 1.5]}
-                  shadows={!isSoftwareGl}
+                  frameloop={playing && !webglCap.softwareGl ? 'always' : 'demand'}
+                  dpr={webglCap.softwareGl ? 1 : [1, 1.5]}
+                  shadows={!webglCap.softwareGl}
                   gl={{
-                    antialias: !isSoftwareGl,
-                    powerPreference: 'high-performance',
+                    antialias: !webglCap.softwareGl,
+                    powerPreference: 'default',
                     toneMapping: THREE.ACESFilmicToneMapping,
                     toneMappingExposure: 1.08,
                   }}
@@ -533,14 +599,13 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                 >
                   <color attach="background" args={[bgHex]} />
                   <fog attach="fog" args={[bgHex, 20, 48]} />
-                  <StudioEnvironment isSoftwareGl={isSoftwareGl} />
+                  <StudioEnvironment isSoftwareGl={webglCap.softwareGl} />
                   <FrameLoopDriver
                     playing={playing}
-                    isSoftwareGl={isSoftwareGl}
+                    isSoftwareGl={webglCap.softwareGl}
                     sceneChildren={children}
                   />
 
-                  {/* Balanced 3-point warm/cool studio rig */}
                   <hemisphereLight
                     args={[
                       darkMode ? '#e5e5e5' : '#e0f2fe',
@@ -552,7 +617,7 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                     position={[9, 14, 9]}
                     intensity={1.35}
                     color="#fff7ed"
-                    castShadow={!isSoftwareGl}
+                    castShadow={!webglCap.softwareGl}
                     shadow-mapSize-width={512}
                     shadow-mapSize-height={512}
                     shadow-camera-near={1}
@@ -575,7 +640,7 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                       <mesh
                         rotation={[-Math.PI / 2, 0, 0]}
                         position={[0, -0.008, 0]}
-                        receiveShadow={!isSoftwareGl}
+                        receiveShadow={!webglCap.softwareGl}
                       >
                         <planeGeometry args={[32, 32]} />
                         <shadowMaterial transparent opacity={darkMode ? 0.25 : 0.12} />
@@ -595,17 +660,21 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                   {children}
 
                   <CameraRig
-                    basePosition={cameraPosition}
-                    baseTarget={cameraTarget}
+                    posX={cameraPosition[0]}
+                    posY={cameraPosition[1]}
+                    posZ={cameraPosition[2]}
+                    targetX={cameraTarget[0]}
+                    targetY={cameraTarget[1]}
+                    targetZ={cameraTarget[2]}
                     command={camCommand}
-                    enableDamping={!isSoftwareGl}
+                    enableDamping={!webglCap.softwareGl}
                   />
                 </Canvas>
               </CanvasErrorBoundary>
 
               {/* React-native 2D overlay layer for KaTeX-rendered pinned equations */}
               <div
-                className={`pointer-events-none absolute inset-0 overflow-hidden z-10 transition-opacity duration-200 ${
+                className={`pointer-events-none absolute inset-0 overflow-hidden z-10 transition-opacity duration-150 ${
                   showPins ? 'opacity-100' : 'opacity-0'
                 }`}
               >
@@ -648,25 +717,37 @@ export const SceneStage: React.FC<SceneStageProps> = ({
               </div>
 
               {contextLost && (
-                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 p-6 text-center bg-stone-100/95 dark:bg-[#0d0d0f]/95 backdrop-blur-sm">
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 p-6 text-center bg-stone-100/95 dark:bg-[#0d0d0f]/95">
                   <AlertTriangle className="h-6 w-6 text-amber-600" aria-hidden="true" />
                   <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
-                    3D graphics context paused
+                    3D graphics context paused on this device
                   </p>
                   <p className="text-xs text-slate-600 dark:text-neutral-400 max-w-xs">
-                    Restoring automatically when GPU resources are free, or tap below to reset the simulation.
+                    Switch to 2D Interactive Simulation for lag-free motion or reset the 3D scene.
                   </p>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setContextLost(false);
-                      onReset();
-                    }}
-                    icon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
-                  >
-                    Reset Scene
-                  </Button>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => {
+                        setContextLost(false);
+                        setRenderMode('2d');
+                      }}
+                    >
+                      Use 2D Interactive Mode
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setContextLost(false);
+                        handleResetAll();
+                      }}
+                      icon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+                    >
+                      Reset 3D
+                    </Button>
+                  </div>
                 </div>
               )}
             </PinOverlayContext.Provider>
@@ -692,57 +773,115 @@ export const SceneStage: React.FC<SceneStageProps> = ({
             <Button
               variant="outline"
               size="sm"
-              onClick={onReset}
+              onClick={handleResetAll}
               icon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
             >
               Reset Sim
             </Button>
 
-            {/* Camera view presets */}
-            <div
-              className="inline-flex items-center rounded-xl border border-stone-200 dark:border-neutral-700 bg-[#FAF9F6] dark:bg-neutral-950 p-0.5"
-              role="group"
-              aria-label="Camera views"
-            >
-              <Camera className="h-3.5 w-3.5 text-slate-500 dark:text-neutral-400 mx-1.5" aria-hidden="true" />
-              {(
-                [
-                  { id: 'iso', label: 'Iso' },
-                  { id: 'front', label: 'Front' },
-                  { id: 'top', label: 'Top' },
-                ] as const
-              ).map((view) => (
+            {/* Camera view presets & Zoom assist (for 3D WebGL mode) */}
+            {!show2DMode && (
+              <div
+                className="inline-flex items-center rounded-xl border border-stone-200 dark:border-neutral-700 bg-[#FAF9F6] dark:bg-neutral-950 p-0.5"
+                role="group"
+                aria-label="Camera views"
+              >
+                <Camera className="h-3.5 w-3.5 text-slate-500 dark:text-neutral-400 mx-1.5" aria-hidden="true" />
+                {(
+                  [
+                    { id: 'iso', label: 'Iso' },
+                    { id: 'front', label: 'Front' },
+                    { id: 'top', label: 'Top' },
+                  ] as const
+                ).map((view) => (
+                  <button
+                    key={view.id}
+                    type="button"
+                    onClick={() => sendCameraCommand(view.id)}
+                    className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      activePreset === view.id
+                        ? 'bg-blue-700 text-white dark:bg-blue-600'
+                        : 'text-slate-600 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {view.label}
+                  </button>
+                ))}
                 <button
-                  key={view.id}
                   type="button"
-                  onClick={() => triggerPreset(view.id)}
-                  className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    activePreset === view.id
-                      ? 'bg-blue-700 text-white dark:bg-blue-600'
-                      : 'text-slate-600 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white'
-                  }`}
+                  aria-label="Zoom in"
+                  title="Zoom in"
+                  onClick={() => sendCameraCommand('zoomIn')}
+                  className="min-h-[32px] px-2 rounded-lg text-slate-600 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                 >
-                  {view.label}
+                  <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  aria-label="Zoom out"
+                  title="Zoom out"
+                  onClick={() => sendCameraCommand('zoomOut')}
+                  className="min-h-[32px] px-2 rounded-lg text-slate-600 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowPins((v) => !v)}
-              icon={
-                showPins ? (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
-                )
-              }
-            >
-              {showPins ? 'Hide Pins' : 'Show Pins'}
-            </Button>
+            {/* Reliable 3D / 2D Interactive Switch */}
+            {webglCap.supported && !webglError && (
+              <div
+                className="inline-flex items-center rounded-full border border-stone-200 dark:border-neutral-700 bg-[#FAF9F6] dark:bg-neutral-950 p-0.5"
+                role="group"
+                aria-label="Simulation display mode"
+              >
+                <button
+                  type="button"
+                  data-sound="tab"
+                  onClick={() => setRenderMode('3d')}
+                  className={`min-h-[30px] px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                    !show2DMode
+                      ? 'bg-[#007AFF] text-white'
+                      : 'text-slate-600 dark:text-neutral-300'
+                  }`}
+                >
+                  <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>3D</span>
+                </button>
+                <button
+                  type="button"
+                  data-sound="tab"
+                  onClick={() => setRenderMode('2d')}
+                  className={`min-h-[30px] px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                    show2DMode
+                      ? 'bg-[#007AFF] text-white'
+                      : 'text-slate-600 dark:text-neutral-300'
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>2D Fallback</span>
+                </button>
+              </div>
+            )}
+
+            {!show2DMode && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowPins((v) => !v)}
+                icon={
+                  showPins ? (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  )
+                }
+              >
+                {showPins ? 'Hide Pins' : 'Show Pins'}
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="sm"
@@ -757,9 +896,6 @@ export const SceneStage: React.FC<SceneStageProps> = ({
             >
               {expanded ? 'Compact' : 'Expand'}
             </Button>
-            <span className="hidden xl:inline text-xs text-slate-500 dark:text-neutral-400 pl-1">
-              Drag to orbit • Scroll to zoom
-            </span>
           </div>
         </div>
       </Card>

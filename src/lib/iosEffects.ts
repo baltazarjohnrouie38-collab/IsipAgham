@@ -100,6 +100,11 @@ export function useIosInteractiveEffects(): void {
 
     updateScrollAttr();
 
+    const rippleEl = document.createElement('span');
+    rippleEl.style.display = 'none';
+    document.body.appendChild(rippleEl);
+    let rippleTimer: number | null = null;
+
     const handlePointerDown = (e: PointerEvent) => {
       if (e.button > 0) return;
       const target = e.target as HTMLElement | null;
@@ -132,15 +137,20 @@ export function useIosInteractiveEffects(): void {
       const y = e.clientY;
       if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) return;
 
-      const ripple = document.createElement('span');
-      ripple.className = isTouch ? 'ios-touch-ripple' : 'ios-touch-ripple ios-touch-ripple-fine';
-      ripple.style.left = `${x}px`;
-      ripple.style.top = `${y}px`;
-      document.body.appendChild(ripple);
+      if (rippleTimer !== null) window.clearTimeout(rippleTimer);
+      rippleEl.className = '';
+      rippleEl.style.display = 'block';
+      rippleEl.style.left = `${x}px`;
+      rippleEl.style.top = `${y}px`;
+      // Trigger restart with zero node allocation
+      void rippleEl.offsetWidth;
+      rippleEl.className = isTouch ? 'ios-touch-ripple' : 'ios-touch-ripple ios-touch-ripple-fine';
 
-      window.setTimeout(() => {
-        ripple.remove();
-      }, 420);
+      rippleTimer = window.setTimeout(() => {
+        rippleEl.style.display = 'none';
+        rippleEl.className = '';
+        rippleTimer = null;
+      }, 360);
     };
 
     const flushSpotlight = () => {
@@ -198,6 +208,8 @@ export function useIosInteractiveEffects(): void {
       window.removeEventListener('scroll', handleScroll);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (scrollRafId !== null) window.cancelAnimationFrame(scrollRafId);
+      if (rippleTimer !== null) window.clearTimeout(rippleTimer);
+      rippleEl.remove();
       if (activeCard) {
         activeCard.style.removeProperty('--glass-mx');
         activeCard.style.removeProperty('--glass-my');
