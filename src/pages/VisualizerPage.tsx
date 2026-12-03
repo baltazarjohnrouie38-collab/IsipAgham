@@ -294,7 +294,6 @@ const VisualizerPageContent: React.FC = () => {
                     <button
                       key={scene.id}
                       type="button"
-                      data-cursor="Load 3D"
                       onPointerEnter={() => void scene.loader().catch(() => undefined)}
                       onClick={() => handleSelectScene(scene)}
                       className={`w-full text-left min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold transition-colors duration-100 flex items-center justify-between gap-2 cursor-pointer border ${

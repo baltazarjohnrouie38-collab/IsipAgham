@@ -130,6 +130,9 @@ export default defineConfig(() => {
               urlPattern: ({ request, url }) =>
                 url.origin === self.location.origin &&
                 !url.pathname.startsWith('/api/') &&
+                !url.pathname.startsWith('/node_modules/') &&
+                !url.pathname.startsWith('/@') &&
+                !url.pathname.startsWith('/src/') &&
                 ['script', 'style', 'font', 'image'].includes(request.destination),
               handler: 'StaleWhileRevalidate',
               options: {
@@ -164,8 +167,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
@@ -191,6 +193,21 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+      dedupe: ['react', 'react-dom', 'three'],
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'react-router-dom',
+        'three',
+        '@react-three/fiber',
+        '@react-three/drei',
+        'lucide-react',
+      ],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

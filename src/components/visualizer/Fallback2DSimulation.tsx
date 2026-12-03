@@ -547,7 +547,7 @@ export const Fallback2DSimulation: React.FC<Fallback2DSimulationProps> = ({
   }, [sceneId, playing, paramValues, darkMode]);
 
   return (
-    <div className="relative h-full w-full select-none" data-cursor="2D Sim">
+    <div className="relative h-full w-full select-none">
       <canvas
         ref={canvasRef}
         onPointerDown={(e) => {

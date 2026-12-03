@@ -15,7 +15,6 @@ import {
   Pause,
   RotateCcw,
   Camera,
-  AlertTriangle,
   Eye,
   EyeOff,
   Maximize2,
@@ -90,46 +89,30 @@ class CanvasErrorBoundary extends Component<
   }
 }
 
-interface WebGLCapability {
-  supported: boolean;
-  softwareGl: boolean;
+const _upAxis = new THREE.Vector3(0, 1, 0);
+
+function hasWebGLSupport(): boolean {
+  if (typeof window === 'undefined') return true;
+  return typeof window.WebGLRenderingContext !== 'undefined';
 }
 
-let cachedWebGLCapability: WebGLCapability | null = null;
-
-function getWebGLCapability(): WebGLCapability {
-  if (cachedWebGLCapability !== null) return cachedWebGLCapability;
-  if (typeof window === 'undefined') {
-    return { supported: true, softwareGl: false };
-  }
+function detectSoftwareRenderer(gl: THREE.WebGLRenderer): boolean {
   try {
-    const canvas = document.createElement('canvas');
-    const gl =
-      window.WebGLRenderingContext &&
-      (canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: false }) ||
-        canvas.getContext('webgl', { failIfMajorPerformanceCaveat: false }));
-    if (!gl) {
-      cachedWebGLCapability = { supported: false, softwareGl: true };
-      return cachedWebGLCapability;
-    }
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) ?? '');
-    const softwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    cachedWebGLCapability = { supported: true, softwareGl };
-    return cachedWebGLCapability;
+    const rawGl = gl.getContext();
+    const ext = rawGl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : rawGl.RENDERER;
+    const gpu = String(rawGl.getParameter(param) ?? '');
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
-    cachedWebGLCapability = { supported: false, softwareGl: true };
-    return cachedWebGLCapability;
+    return false;
   }
 }
 
-const StudioEnvironment: React.FC<{ isSoftwareGl: boolean }> = ({ isSoftwareGl }) => {
+const StudioEnvironment: React.FC<{ skipEnv: boolean }> = ({ skipEnv }) => {
   const { gl, scene } = useThree();
 
   useEffect(() => {
-    if (isSoftwareGl) return;
+    if (skipEnv) return;
     let pmrem: THREE.PMREMGenerator | null = null;
     let roomEnv: RoomEnvironment | null = null;
     let renderTarget: THREE.WebGLRenderTarget | null = null;
@@ -138,7 +121,7 @@ const StudioEnvironment: React.FC<{ isSoftwareGl: boolean }> = ({ isSoftwareGl }
     try {
       pmrem = new THREE.PMREMGenerator(gl);
       roomEnv = new RoomEnvironment();
-      renderTarget = pmrem.fromScene(roomEnv);
+      renderTarget = pmrem.fromScene(roomEnv, 0.04);
       scene.environment = renderTarget.texture;
       if ('environmentIntensity' in scene) {
         (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.72;
@@ -153,7 +136,7 @@ const StudioEnvironment: React.FC<{ isSoftwareGl: boolean }> = ({ isSoftwareGl }
       roomEnv?.dispose();
       pmrem?.dispose();
     };
-  }, [gl, scene, isSoftwareGl]);
+  }, [gl, scene, skipEnv]);
 
   return null;
 };
@@ -258,7 +241,7 @@ const CameraRig: React.FC<CameraRigProps> = ({
         offset.multiplyScalar(1.22);
       } else {
         const theta = command.type === 'orbitLeft' ? -0.36 : 0.36;
-        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), theta);
+        offset.applyAxisAngle(_upAxis, theta);
       }
       const nextLen = THREE.MathUtils.clamp(offset.length(), 2.4, 30);
       offset.setLength(nextLen);
@@ -481,13 +464,16 @@ export const SceneStage: React.FC<SceneStageProps> = ({
   children,
 }) => {
   const { darkMode } = useTheme();
-  const webglCap = useMemo(() => getWebGLCapability(), []);
+  const webglSupported = useMemo(() => hasWebGLSupport(), []);
+  const [safeGpuMode, setSafeGpuMode] = useState(false);
   const [renderMode, setRenderMode] = useState<'3d' | '2d'>(() =>
-    webglCap.supported ? '3d' : '2d'
+    webglSupported ? '3d' : '2d'
   );
   const [webglError, setWebglError] = useState(false);
-  const [contextLost, setContextLost] = useState(false);
+  const [autoFallbackNotice, setAutoFallbackNotice] = useState(false);
+  const [canvasKey, setCanvasKey] = useState(0);
   const [reset2dSeq, setReset2dSeq] = useState(0);
+  const recoveryCountRef = useRef(0);
   const webglCleanupRef = useRef<(() => void) | null>(null);
   const [pins, setPins] = useState<PinDescriptor[]>([]);
   const [showPins, setShowPins] = useState(true);
@@ -535,58 +521,93 @@ export const SceneStage: React.FC<SceneStageProps> = ({
     onReset();
   };
 
+  const handleRetry3D = () => {
+    recoveryCountRef.current = 0;
+    setSafeGpuMode(false);
+    setWebglError(false);
+    setAutoFallbackNotice(false);
+    setCanvasKey((k) => k + 1);
+    setRenderMode('3d');
+  };
+
   const bgHex = darkMode ? '#0d0d0f' : '#eef2f6';
-  const show2DMode = renderMode === '2d' || !webglCap.supported || webglError;
+  const show2DMode = renderMode === '2d' || !webglSupported || webglError;
 
   return (
     <div className="space-y-4">
       <Card padding="none" className="overflow-hidden">
         <div
           data-canvas-stage="true"
-          data-cursor={show2DMode ? '2D Sim' : 'Drag 3D'}
           style={{ touchAction: 'none' }}
           className={`relative w-full bg-stone-100 dark:bg-[#0d0d0f] transition-[height] duration-150 ${
-            show2DMode ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
-          } ${
             expanded
               ? 'h-[390px] min-[400px]:h-[440px] sm:h-[520px] lg:h-[600px]'
               : 'h-[290px] min-[400px]:h-[340px] sm:h-[420px] lg:h-[460px]'
           }`}
         >
           {show2DMode ? (
-            <Fallback2DSimulation
-              sceneId={sceneId}
-              playing={playing}
-              paramValues={paramValues}
-              resetKey={reset2dSeq}
-            />
+            <>
+              <Fallback2DSimulation
+                sceneId={sceneId}
+                playing={playing}
+                paramValues={paramValues}
+                resetKey={reset2dSeq}
+              />
+              {autoFallbackNotice && webglSupported && (
+                <div className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-2 rounded-full bg-slate-900/85 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm">
+                  <span>Auto-switched to 2D for smooth playback</span>
+                  <button
+                    type="button"
+                    onClick={handleRetry3D}
+                    className="rounded-full bg-[#007AFF] px-2 py-0.5 text-[11px] font-bold text-white hover:brightness-110 cursor-pointer"
+                  >
+                    Retry 3D
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             <PinOverlayContext.Provider value={overlayValue}>
               <CanvasErrorBoundary
+                key={`eb-${canvasKey}`}
                 onErrorFallback={() => {
                   setWebglError(true);
+                  setAutoFallbackNotice(true);
                   setRenderMode('2d');
                 }}
               >
                 <Canvas
-                  frameloop={playing && !webglCap.softwareGl ? 'always' : 'demand'}
-                  dpr={webglCap.softwareGl ? 1 : [1, 1.5]}
-                  shadows={!webglCap.softwareGl}
+                  key={`gl-${canvasKey}`}
+                  frameloop={playing && !safeGpuMode ? 'always' : 'demand'}
+                  dpr={safeGpuMode ? 1 : [1, 1.5]}
+                  shadows={!safeGpuMode}
                   gl={{
-                    antialias: !webglCap.softwareGl,
+                    antialias: !safeGpuMode,
                     powerPreference: 'default',
+                    failIfMajorPerformanceCaveat: false,
                     toneMapping: THREE.ACESFilmicToneMapping,
                     toneMappingExposure: 1.08,
                   }}
-                  onCreated={({ gl }) => {
+                  onCreated={({ gl, invalidate }) => {
                     webglCleanupRef.current?.();
+                    if (!safeGpuMode && detectSoftwareRenderer(gl)) {
+                      setSafeGpuMode(true);
+                    }
                     const canvasEl = gl.domElement;
                     const handleLost = (e: Event) => {
                       e.preventDefault();
-                      setContextLost(true);
+                      if (recoveryCountRef.current === 0) {
+                        recoveryCountRef.current = 1;
+                        setSafeGpuMode(true);
+                        setCanvasKey((k) => k + 1);
+                      } else {
+                        setWebglError(true);
+                        setAutoFallbackNotice(true);
+                        setRenderMode('2d');
+                      }
                     };
                     const handleRestored = () => {
-                      setContextLost(false);
+                      invalidate();
                     };
                     canvasEl.addEventListener('webglcontextlost', handleLost);
                     canvasEl.addEventListener('webglcontextrestored', handleRestored);
@@ -599,10 +620,11 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                 >
                   <color attach="background" args={[bgHex]} />
                   <fog attach="fog" args={[bgHex, 20, 48]} />
-                  <StudioEnvironment isSoftwareGl={webglCap.softwareGl} />
+                  <StudioEnvironment skipEnv={safeGpuMode} />
+                  {safeGpuMode && <ambientLight intensity={0.42} />}
                   <FrameLoopDriver
                     playing={playing}
-                    isSoftwareGl={webglCap.softwareGl}
+                    isSoftwareGl={safeGpuMode}
                     sceneChildren={children}
                   />
 
@@ -617,7 +639,7 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                     position={[9, 14, 9]}
                     intensity={1.35}
                     color="#fff7ed"
-                    castShadow={!webglCap.softwareGl}
+                    castShadow={!safeGpuMode}
                     shadow-mapSize-width={512}
                     shadow-mapSize-height={512}
                     shadow-camera-near={1}
@@ -640,7 +662,7 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                       <mesh
                         rotation={[-Math.PI / 2, 0, 0]}
                         position={[0, -0.008, 0]}
-                        receiveShadow={!webglCap.softwareGl}
+                        receiveShadow={!safeGpuMode}
                       >
                         <planeGeometry args={[32, 32]} />
                         <shadowMaterial transparent opacity={darkMode ? 0.25 : 0.12} />
@@ -667,7 +689,7 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                     targetY={cameraTarget[1]}
                     targetZ={cameraTarget[2]}
                     command={camCommand}
-                    enableDamping={!webglCap.softwareGl}
+                    enableDamping={!safeGpuMode}
                   />
                 </Canvas>
               </CanvasErrorBoundary>
@@ -715,41 +737,6 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                   </div>
                 ))}
               </div>
-
-              {contextLost && (
-                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 p-6 text-center bg-stone-100/95 dark:bg-[#0d0d0f]/95">
-                  <AlertTriangle className="h-6 w-6 text-amber-600" aria-hidden="true" />
-                  <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
-                    3D graphics context paused on this device
-                  </p>
-                  <p className="text-xs text-slate-600 dark:text-neutral-400 max-w-xs">
-                    Switch to 2D Interactive Simulation for lag-free motion or reset the 3D scene.
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => {
-                        setContextLost(false);
-                        setRenderMode('2d');
-                      }}
-                    >
-                      Use 2D Interactive Mode
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setContextLost(false);
-                        handleResetAll();
-                      }}
-                      icon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
-                    >
-                      Reset 3D
-                    </Button>
-                  </div>
-                </div>
-              )}
             </PinOverlayContext.Provider>
           )}
         </div>
@@ -831,7 +818,7 @@ export const SceneStage: React.FC<SceneStageProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Reliable 3D / 2D Interactive Switch */}
-            {webglCap.supported && !webglError && (
+            {webglSupported && (
               <div
                 className="inline-flex items-center rounded-full border border-stone-200 dark:border-neutral-700 bg-[#FAF9F6] dark:bg-neutral-950 p-0.5"
                 role="group"
@@ -840,7 +827,9 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                 <button
                   type="button"
                   data-sound="tab"
-                  onClick={() => setRenderMode('3d')}
+                  onClick={() => {
+                    if (show2DMode) handleRetry3D();
+                  }}
                   className={`min-h-[30px] px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
                     !show2DMode
                       ? 'bg-[#007AFF] text-white'
@@ -853,7 +842,10 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                 <button
                   type="button"
                   data-sound="tab"
-                  onClick={() => setRenderMode('2d')}
+                  onClick={() => {
+                    setAutoFallbackNotice(false);
+                    setRenderMode('2d');
+                  }}
                   className={`min-h-[30px] px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
                     show2DMode
                       ? 'bg-[#007AFF] text-white'
@@ -861,7 +853,7 @@ export const SceneStage: React.FC<SceneStageProps> = ({
                   }`}
                 >
                   <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>2D Fallback</span>
+                  <span>2D Interactive</span>
                 </button>
               </div>
             )}
