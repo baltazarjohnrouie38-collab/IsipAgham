@@ -3,13 +3,17 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
   writeBatch,
+  type Query,
+  type DocumentData,
 } from 'firebase/firestore';
 import {
   auth,
@@ -60,19 +64,80 @@ function reportSnapshotError(
   console.warn(`Firestore listener warning (${operationType} ${path}):`, error);
 }
 
+interface MultiplexedChannel<T> {
+  listeners: Set<(items: T[]) => void>;
+  unsubFirestore: () => void;
+  hasData: boolean;
+  lastData: T[];
+}
+
+const activeChannels = new Map<string, MultiplexedChannel<unknown>>();
+
+function subscribeMultiplexedUserCollection<T>(
+  cacheKey: string,
+  q: Query<DocumentData>,
+  opPath: string,
+  mapDocs: (snapDocs: Array<{ data: () => DocumentData }>) => T[],
+  onData: (items: T[]) => void
+): () => void {
+  let channel = activeChannels.get(cacheKey) as MultiplexedChannel<T> | undefined;
+
+  if (!channel) {
+    const listeners = new Set<(items: T[]) => void>();
+    const createdChannel: MultiplexedChannel<T> = {
+      listeners,
+      hasData: false,
+      lastData: [],
+      unsubFirestore: () => {},
+    };
+    activeChannels.set(cacheKey, createdChannel as MultiplexedChannel<unknown>);
+
+    createdChannel.unsubFirestore = onSnapshot(
+      q,
+      (snap) => {
+        const items = mapDocs(snap.docs);
+        createdChannel.hasData = true;
+        createdChannel.lastData = items;
+        createdChannel.listeners.forEach((cb) => cb(items));
+      },
+      (error) => {
+        reportSnapshotError(error, OperationType.LIST, opPath);
+      }
+    );
+    channel = createdChannel;
+  }
+
+  channel.listeners.add(onData);
+  if (channel.hasData) {
+    onData(channel.lastData);
+  }
+
+  return () => {
+    const existing = activeChannels.get(cacheKey) as MultiplexedChannel<T> | undefined;
+    if (!existing) return;
+    existing.listeners.delete(onData);
+    if (existing.listeners.size === 0) {
+      existing.unsubFirestore();
+      activeChannels.delete(cacheKey);
+    }
+  };
+}
+
 export function subscribeMaterials(
   userId: string,
   onData: (items: StudyMaterial[]) => void
 ) {
-  const q = query(collection(db, 'materials'), where('userId', '==', userId));
-  return onSnapshot(
+  const q = query(
+    collection(db, 'materials'),
+    where('userId', '==', userId),
+    limit(150)
+  );
+  return subscribeMultiplexedUserCollection(
+    `materials:${userId}`,
     q,
-    (snap) => {
-      onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as StudyMaterial)));
-    },
-    (error) => {
-      reportSnapshotError(error, OperationType.LIST, 'materials');
-    }
+    'materials',
+    (docs) => sortByCreatedDesc(docs.map((d) => d.data() as StudyMaterial)),
+    onData
   );
 }
 
@@ -80,15 +145,17 @@ export function subscribeStudySets(
   userId: string,
   onData: (items: StudySet[]) => void
 ) {
-  const q = query(collection(db, 'studySets'), where('userId', '==', userId));
-  return onSnapshot(
+  const q = query(
+    collection(db, 'studySets'),
+    where('userId', '==', userId),
+    limit(150)
+  );
+  return subscribeMultiplexedUserCollection(
+    `studySets:${userId}`,
     q,
-    (snap) => {
-      onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as StudySet)));
-    },
-    (error) => {
-      reportSnapshotError(error, OperationType.LIST, 'studySets');
-    }
+    'studySets',
+    (docs) => sortByCreatedDesc(docs.map((d) => d.data() as StudySet)),
+    onData
   );
 }
 
@@ -98,10 +165,18 @@ export async function saveStudyMaterial(params: {
   course: PhysicsCourse;
   sourceType: MaterialSourceType;
   extractedText: string;
+  previewImageUrl?: string;
 }): Promise<string> {
   const id = makeDocId('mat');
   const cleanTitle = params.title.trim().slice(0, 160) || 'Untitled Material';
   const cleanText = params.extractedText.trim().slice(0, 95000);
+  const cleanPreview =
+    typeof params.previewImageUrl === 'string' &&
+    params.previewImageUrl.length <= 120000 &&
+    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(params.previewImageUrl)
+      ? params.previewImageUrl
+      : undefined;
+
   try {
     await setDoc(doc(db, 'materials', id), {
       id,
@@ -110,6 +185,7 @@ export async function saveStudyMaterial(params: {
       course: params.course,
       sourceType: params.sourceType,
       extractedText: cleanText,
+      ...(cleanPreview ? { previewImageUrl: cleanPreview } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -157,7 +233,7 @@ export async function saveStudySet(params: {
     nextReviewAt: now,
   }));
 
-  const formattedQuestions: QuizQuestion[] = params.quizQuestions.slice(0, 20).map((q, idx) => ({
+  const formattedQuestions: QuizQuestion[] = params.quizQuestions.slice(0, 30).map((q, idx) => ({
     id: `q_${idx}_${now}`,
     type: q.type || 'mcq',
     question: q.question.slice(0, 500),
@@ -281,15 +357,17 @@ export function subscribeQuizAttempts(
   userId: string,
   onData: (items: QuizAttempt[]) => void
 ) {
-  const q = query(collection(db, 'quizAttempts'), where('userId', '==', userId));
-  return onSnapshot(
+  const q = query(
+    collection(db, 'quizAttempts'),
+    where('userId', '==', userId),
+    limit(200)
+  );
+  return subscribeMultiplexedUserCollection(
+    `quizAttempts:${userId}`,
     q,
-    (snap) => {
-      onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as QuizAttempt)));
-    },
-    (error) => {
-      reportSnapshotError(error, OperationType.LIST, 'quizAttempts');
-    }
+    'quizAttempts',
+    (docs) => sortByCreatedDesc(docs.map((d) => d.data() as QuizAttempt)),
+    onData
   );
 }
 
@@ -297,15 +375,17 @@ export function subscribeStudySessions(
   userId: string,
   onData: (items: StudySession[]) => void
 ) {
-  const q = query(collection(db, 'studySessions'), where('userId', '==', userId));
-  return onSnapshot(
+  const q = query(
+    collection(db, 'studySessions'),
+    where('userId', '==', userId),
+    limit(200)
+  );
+  return subscribeMultiplexedUserCollection(
+    `studySessions:${userId}`,
     q,
-    (snap) => {
-      onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as StudySession)));
-    },
-    (error) => {
-      reportSnapshotError(error, OperationType.LIST, 'studySessions');
-    }
+    'studySessions',
+    (docs) => sortByCreatedDesc(docs.map((d) => d.data() as StudySession)),
+    onData
   );
 }
 
@@ -449,52 +529,140 @@ export function sortFlashcardsBySM2Priority<T extends { card: FlashcardItem }>(
 }
 
 const REMOVED_LEADERBOARD_ACCOUNTS = new Set(['prodlax6uzhb', 'prode1lxavy3']);
+const LEADERBOARD_CACHE_TTL_MS = 45_000;
+const LEADERBOARD_FETCH_LIMIT = 50;
 
-export function subscribeLeaderboard(onData: (entries: LeaderboardEntry[]) => void) {
-  const q = query(collection(db, 'leaderboard'), where('joined', '==', true));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list = snap.docs
-        .map((d) => d.data() as LeaderboardEntry)
-        .filter(
-          (entry) =>
+let leaderboardCache: { entries: LeaderboardEntry[]; fetchedAt: number } | null = null;
+let leaderboardInFlight: Promise<LeaderboardEntry[]> | null = null;
+const leaderboardSubscribers = new Set<(entries: LeaderboardEntry[]) => void>();
+let leaderboardPollTimer: number | null = null;
+
+export function invalidateLeaderboardCache(): void {
+  leaderboardCache = null;
+  if (leaderboardSubscribers.size > 0) {
+    void refreshLeaderboard(true);
+  }
+}
+
+async function fetchTopLeaderboardOnce(force = false): Promise<LeaderboardEntry[]> {
+  if (
+    !force &&
+    leaderboardCache &&
+    Date.now() - leaderboardCache.fetchedAt < LEADERBOARD_CACHE_TTL_MS
+  ) {
+    return leaderboardCache.entries;
+  }
+  if (leaderboardInFlight) {
+    return leaderboardInFlight;
+  }
+
+  leaderboardInFlight = (async () => {
+    try {
+      const allTimeQuery = query(
+        collection(db, 'leaderboard'),
+        where('xp', '>=', 0),
+        orderBy('xp', 'desc'),
+        limit(LEADERBOARD_FETCH_LIMIT)
+      );
+      const weeklyQuery = query(
+        collection(db, 'leaderboard'),
+        where('weeklyXp', '>=', 0),
+        orderBy('weeklyXp', 'desc'),
+        limit(LEADERBOARD_FETCH_LIMIT)
+      );
+
+      const [allTimeSnap, weeklySnap] = await Promise.all([
+        getDocs(allTimeQuery),
+        getDocs(weeklyQuery).catch(() => null),
+      ]);
+
+      const merged = new Map<string, LeaderboardEntry>();
+      const absorb = (docs: Array<{ data: () => DocumentData }>) => {
+        for (const d of docs) {
+          const entry = d.data() as LeaderboardEntry;
+          if (
             entry.joined === true &&
             !REMOVED_LEADERBOARD_ACCOUNTS.has((entry.nickname || '').trim().toLowerCase())
-        )
-        .sort((a, b) => (b.xp || 0) - (a.xp || 0));
-      onData(list.slice(0, 100));
-    },
-    (error) => {
-      if ((error as { code?: string })?.code === 'permission-denied') {
-        onData([]);
-        return;
+          ) {
+            merged.set(entry.uid, entry);
+          }
+        }
+      };
+
+      absorb(allTimeSnap.docs);
+      if (weeklySnap) {
+        absorb(weeklySnap.docs);
+      }
+
+      const list = Array.from(merged.values()).sort((a, b) => (b.xp || 0) - (a.xp || 0));
+      leaderboardCache = { entries: list, fetchedAt: Date.now() };
+      return list;
+    } catch (error) {
+      const code = (error as { code?: string })?.code ?? '';
+      if (code === 'permission-denied') {
+        leaderboardCache = { entries: [], fetchedAt: Date.now() };
+        return [];
       }
       reportSnapshotError(error, OperationType.LIST, 'leaderboard');
+      return leaderboardCache?.entries ?? [];
+    } finally {
+      leaderboardInFlight = null;
     }
-  );
+  })();
+
+  return leaderboardInFlight;
+}
+
+async function refreshLeaderboard(force = false): Promise<void> {
+  const entries = await fetchTopLeaderboardOnce(force);
+  leaderboardSubscribers.forEach((cb) => cb(entries));
+}
+
+export function subscribeLeaderboard(onData: (entries: LeaderboardEntry[]) => void) {
+  leaderboardSubscribers.add(onData);
+  if (leaderboardCache) {
+    onData(leaderboardCache.entries);
+  }
+  void refreshLeaderboard(false);
+
+  if (leaderboardPollTimer === null && typeof window !== 'undefined') {
+    leaderboardPollTimer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void refreshLeaderboard(true);
+    }, 60_000);
+  }
+
+  return () => {
+    leaderboardSubscribers.delete(onData);
+    if (leaderboardSubscribers.size === 0 && leaderboardPollTimer !== null) {
+      window.clearInterval(leaderboardPollTimer);
+      leaderboardPollTimer = null;
+    }
+  };
 }
 
 export function subscribeAiMessages(
   userId: string,
   onData: (messages: AiMessage[]) => void
 ) {
-  const q = query(collection(db, 'aiMessages'), where('userId', '==', userId));
-  return onSnapshot(
+  const q = query(
+    collection(db, 'aiMessages'),
+    where('userId', '==', userId),
+    limit(200)
+  );
+  return subscribeMultiplexedUserCollection(
+    `aiMessages:${userId}`,
     q,
-    (snap) => {
-      const list = snap.docs
+    'aiMessages',
+    (docs) =>
+      docs
         .map((d) => d.data() as AiMessage)
         .sort((a, b) => {
           const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : Date.now();
           const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : Date.now();
           return ta - tb;
-        });
-      onData(list);
-    },
-    (error) => {
-      reportSnapshotError(error, OperationType.LIST, 'aiMessages');
-    }
+        }),
+    onData
   );
 }
 
@@ -525,9 +693,15 @@ export async function clearAiMessages(userId: string): Promise<void> {
       query(collection(db, 'aiMessages'), where('userId', '==', userId))
     );
     if (snap.empty) return;
-    const batch = writeBatch(db);
-    snap.docs.forEach((d) => batch.delete(d.ref));
-    await batch.commit();
+    const BATCH_LIMIT = 450;
+    const commits: Promise<void>[] = [];
+    for (let i = 0; i < snap.docs.length; i += BATCH_LIMIT) {
+      const chunk = snap.docs.slice(i, i + BATCH_LIMIT);
+      const batch = writeBatch(db);
+      chunk.forEach((d) => batch.delete(d.ref));
+      commits.push(batch.commit());
+    }
+    await Promise.all(commits);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, 'aiMessages');
   }
@@ -554,15 +728,17 @@ export function subscribeVisualizerScenarios(
   userId: string,
   onData: (items: VisualizerScenario[]) => void
 ) {
-  const q = query(collection(db, 'visualizerScenarios'), where('userId', '==', userId));
-  return onSnapshot(
+  const q = query(
+    collection(db, 'visualizerScenarios'),
+    where('userId', '==', userId),
+    limit(100)
+  );
+  return subscribeMultiplexedUserCollection(
+    `visualizerScenarios:${userId}`,
     q,
-    (snap) => {
-      onData(sortByCreatedDesc(snap.docs.map((d) => d.data() as VisualizerScenario)));
-    },
-    (error) => {
-      reportSnapshotError(error, OperationType.LIST, 'visualizerScenarios');
-    }
+    'visualizerScenarios',
+    (docs) => sortByCreatedDesc(docs.map((d) => d.data() as VisualizerScenario)),
+    onData
   );
 }
 

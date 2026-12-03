@@ -21,8 +21,11 @@ export class GeminiServiceError extends Error {
   }
 }
 
+let cachedAiKey = '';
+let cachedAiClient: GoogleGenAI | null = null;
+
 function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new GeminiServiceError(
       'AI service is not configured right now. Please check GEMINI_API_KEY in Settings > Secrets.',
@@ -30,14 +33,20 @@ function getAiClient(): GoogleGenAI {
       false
     );
   }
-  return new GoogleGenAI({
+  if (cachedAiClient && cachedAiKey === apiKey) {
+    return cachedAiClient;
+  }
+  cachedAiClient = new GoogleGenAI({
     apiKey,
     httpOptions: {
+      timeout: 85_000,
       headers: {
         'User-Agent': 'aistudio-build',
       },
     },
   });
+  cachedAiKey = apiKey;
+  return cachedAiClient;
 }
 
 interface ParsedApiError {
@@ -239,32 +248,105 @@ export interface GeneratedStudySetPayload {
   quizQuestions: GeneratedQuizQuestion[];
 }
 
+export type StudySetGenerationFocus =
+  | 'all'
+  | 'flashcards'
+  | 'full_flashcards'
+  | 'reviewer'
+  | 'quiz'
+  | 'full_quiz';
+
+function sampleWholeDocument(raw: string, maxChars = 60000): string {
+  const clean = redactPotentialPii(raw).trim();
+  if (clean.length <= maxChars) return clean;
+  const startLen = 22000;
+  const midLen = 19000;
+  const endLen = maxChars - startLen - midLen;
+  const midStart = Math.max(startLen, Math.floor((clean.length - midLen) / 2));
+  const endStart = Math.max(midStart + midLen, clean.length - endLen);
+  return [
+    clean.slice(0, startLen),
+    '\n\n[... Document Middle Section ...]\n\n',
+    clean.slice(midStart, midStart + midLen),
+    '\n\n[... Document Final Section ...]\n\n',
+    clean.slice(endStart),
+  ].join('');
+}
+
 export async function generateStudySetFromMaterial(params: {
   title: string;
   course: string;
   extractedText: string;
-  focus?: 'all' | 'flashcards' | 'reviewer' | 'quiz';
+  focus?: StudySetGenerationFocus;
+  questionCount?: number;
+  cardCount?: number;
 }): Promise<GeneratedStudySetPayload> {
   const ai = getAiClient();
-  const safeContent = redactPotentialPii(params.extractedText).slice(0, 35000);
+  const safeContent = sampleWholeDocument(params.extractedText, 60000);
+  const isFullQuiz = params.focus === 'full_quiz';
+  const isFullFlashcards = params.focus === 'full_flashcards';
 
-  const focusHint =
-    params.focus === 'flashcards'
-      ? 'Prioritize high-yield active-recall flashcards (10-12 cards).'
-      : params.focus === 'quiz'
-      ? 'Prioritize a strong 8-10 question mixed quiz.'
-      : params.focus === 'reviewer'
-      ? 'Prioritize a thorough one-page structured reviewer summary with worked formulas.'
-      : 'Balance reviewer summary, flashcards, and mixed quiz questions evenly.';
+  const requestedCount = isFullFlashcards
+    ? 5
+    : typeof params.questionCount === 'number' && Number.isFinite(params.questionCount)
+    ? Math.min(25, Math.max(6, Math.round(params.questionCount)))
+    : isFullQuiz
+    ? 20
+    : params.focus === 'quiz'
+    ? 15
+    : 10;
+
+  const requestedCardCount =
+    typeof params.cardCount === 'number' && Number.isFinite(params.cardCount)
+      ? Math.min(30, Math.max(6, Math.round(params.cardCount)))
+      : isFullFlashcards
+      ? 25
+      : params.focus === 'flashcards'
+      ? 14
+      : isFullQuiz
+      ? 5
+      : 10;
+
+  const focusHint = isFullQuiz
+    ? `FULL QUIZ MODE: Create an exhaustive, non-repetitive ${requestedCount}-question comprehensive exam covering EVERY major section, concept, definition, formula, and application from the entire uploaded document (~60% "mcq", ~20% "true_false", ~20% "short_answer"). Keep flashcards compact (5 high-yield cards) and reviewerSummary concise (key takeaways by section) so all ${requestedCount} quizQuestions are thorough and complete.`
+    : isFullFlashcards
+    ? `FULL FLASHCARD DECK MODE: Create an exhaustive, non-repetitive ${requestedCardCount}-card active-recall flashcard deck covering EVERY major topic, definition, formula (with SI units), principle, and real-world application across the ENTIRE uploaded document (beginning, middle, and end). Keep reviewerSummary concise (section takeaways) and quizQuestions compact (5 quick check items) so all ${requestedCardCount} flashcards are crisp, distinct, and thorough.`
+    : params.focus === 'quiz'
+    ? `Create a comprehensive ${requestedCount}-question mixed quiz covering all major sections of the document, plus a balanced reviewer summary and 6-8 flashcards.`
+    : params.focus === 'flashcards'
+    ? `Prioritize high-yield active-recall flashcards (${requestedCardCount} cards) and ${requestedCount} mixed quiz questions.`
+    : params.focus === 'reviewer'
+    ? `Prioritize a thorough structured reviewer summary with key takeaways/formulas, 6-8 flashcards, and ${requestedCount} mixed quiz questions.`
+    : `Balance a clear reviewer summary, ${requestedCardCount} flashcards, and ${requestedCount} mixed quiz questions evenly across the document.`;
+
+  const systemInstruction = isFullQuiz
+    ? `You are creating a comprehensive Full Quiz strictly grounded in the provided uploaded document (PDF, DOCX, PPTX, TXT, notes, or slides). Wrap mathematical or physics formulas in $...$ KaTeX syntax when formulas appear. Generate:
+1. "quizQuestions": EXACTLY ${requestedCount} varied, non-repetitive questions spanning the ENTIRE document (beginning, middle, and end), combining:
+   - "mcq" (~60%): 4 clear plausible choices and 0-based "correctIndex"
+   - "true_false" (~20%): choices ["True", "False"], "correctIndex" 0 or 1
+   - "short_answer" (~20%): choices [], "correctIndex" 0, "acceptableAnswers" with 1-3 concise accepted answers (term, formula value, or value with/without unit)
+   Include a helpful 1-2 sentence "explanation" citing the concept or formula for every question.
+2. "reviewerSummary": A concise section-by-section study guide covering the document's core topics.
+3. "flashcards": 5 concise Q&A recap cards from the document.
+Never invent personal data or facts absent from the uploaded document.`
+    : isFullFlashcards
+    ? `You are creating a complete Full Flashcard Set strictly grounded in the provided uploaded document (PDF, DOCX, PPTX, TXT, image notes, or pasted text). Wrap mathematical or physics formulas in $...$ KaTeX syntax when formulas appear. Generate:
+1. "flashcards": EXACTLY ${requestedCardCount} distinct, high-yield Q&A active-recall flashcards spanning EVERY section of the ENTIRE document (beginning, middle, and end):
+   - "front": Crisp, specific question, term, equation prompt, or scenario (under 240 chars)
+   - "back": Clear, accurate answer including exact definition, formula in $...$, SI units, or key takeaway (concise, easy to recall)
+   Cover every major concept without duplicate or trivial cards.
+2. "reviewerSummary": A concise section-by-section outline of the document's key points and formulas.
+3. "quizQuestions": 5 quick review questions (mcq / true_false) from the document.
+Never invent personal data or facts absent from the uploaded document.`
+    : `You are creating comprehensive study materials strictly based on the provided Study Material (aligned with Senior High School / Grade 12 standards and Physics 1–3 when applicable). Wrap mathematical or physics formulas in $...$ KaTeX syntax when formulas appear. Generate: (1) a concise, well-organized reviewer summary with key concepts, formulas, and SI units where relevant; (2) ${requestedCardCount} high-yield Q&A flashcards; (3) ${requestedCount} mixed quiz questions combining type "mcq" (4 choices, 0-based correctIndex), type "true_false" (choices ["True", "False"], correctIndex 0 or 1), and type "short_answer" (choices [], correctIndex 0, acceptableAnswers array with 1-3 concise accepted answers), plus a clear 1-2 sentence explanation for each. Never invent personal data.`;
 
   const response = await generateWithResilience(ai, (model) => ({
-    contents: `Study Material Title: ${params.title}\nCourse: ${params.course}\nFocus: ${focusHint}\n\nMaterial Content:\n${safeContent}`,
+    contents: `Study Material Title: ${params.title}\nCourse: ${params.course}\nFocus: ${focusHint}\n\nUploaded Document Content:\n${safeContent}`,
     config: {
       ...(model === PRIMARY_MODEL
         ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
         : {}),
-      systemInstruction:
-        'You are creating DepEd Grade 12 Physics study materials (Physics 1, 2, or 3). Wrap mathematical formulas in $...$ KaTeX syntax. Based strictly on the provided Study Material, generate: (1) a concise, well-organized one-page reviewer summary with key formulas and SI units; (2) 8 to 12 high-yield Q&A flashcards; (3) 6 to 10 mixed quiz questions combining type "mcq" (4 choices, 0-based correctIndex), type "true_false" (choices ["True", "False"], correctIndex 0 or 1), and type "short_answer" (choices [], correctIndex 0, acceptableAnswers array with 1-3 concise accepted answers such as a physics term or value with/without unit), plus a clear 1-2 sentence explanation for each. Never invent personal data.',
+      systemInstruction,
       responseMimeType: 'application/json',
       responseSchema: {
         type: Type.OBJECT,
@@ -334,7 +416,7 @@ export async function generateStudySetFromMaterial(params: {
 
   const flashcards = (parsed.flashcards || [])
     .filter((c) => c?.front && c?.back)
-    .slice(0, 20)
+    .slice(0, 30)
     .map((c) => ({
       front: String(c.front).trim().slice(0, 500),
       back: String(c.back).trim().slice(0, 1000),
@@ -342,7 +424,7 @@ export async function generateStudySetFromMaterial(params: {
 
   const quizQuestions: GeneratedQuizQuestion[] = (parsed.quizQuestions || [])
     .filter((q) => q?.question)
-    .slice(0, 15)
+    .slice(0, 25)
     .map((q) => {
       const qType =
         q.type === 'true_false' || q.type === 'short_answer' || q.type === 'mcq'

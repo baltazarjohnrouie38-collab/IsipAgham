@@ -10,6 +10,10 @@ const CHALLENGE_TTL_MS = 10 * 60 * 1000;
 const VERIFIED_TOKEN_TTL_MS = 15 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 const MAX_VERIFY_ATTEMPTS = 5;
+const MAX_PENDING_CHALLENGES = 25_000;
+const MAX_EMAIL_COOLDOWNS = 50_000;
+const MAX_VERIFIED_RECORDS = 25_000;
+const PRUNE_THROTTLE_MS = 15_000;
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
@@ -59,8 +63,25 @@ interface VerificationTokenPayload {
 const pendingChallenges = new Map<string, PendingChallenge>();
 const emailCooldowns = new Map<string, number>();
 const verifiedRecords = new Map<string, VerifiedRecord>();
+let lastPrunedAt = 0;
 
-function pruneExpiredState(now = Date.now()): void {
+function setBounded<K, V>(map: Map<K, V>, key: K, value: V, maxSize: number): void {
+  if (map.has(key)) {
+    map.delete(key);
+  } else if (map.size >= maxSize) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) {
+      map.delete(oldestKey);
+    }
+  }
+  map.set(key, value);
+}
+
+function pruneExpiredState(now = Date.now(), force = false): void {
+  if (!force && now - lastPrunedAt < PRUNE_THROTTLE_MS) {
+    return;
+  }
+  lastPrunedAt = now;
   for (const [id, record] of pendingChallenges.entries()) {
     if (record.expiresAt <= now) {
       pendingChallenges.delete(id);
@@ -76,6 +97,13 @@ function pruneExpiredState(now = Date.now()): void {
       verifiedRecords.delete(jti);
     }
   }
+}
+
+const authCleanupTimer = setInterval(() => {
+  pruneExpiredState(Date.now(), true);
+}, 60_000);
+if (typeof authCleanupTimer.unref === 'function') {
+  authCleanupTimer.unref();
 }
 
 function hashOtpCode(challengeId: string, email: string, code: string): string {
@@ -98,6 +126,9 @@ function verifyToken<T extends ChallengeTokenPayload | VerificationTokenPayload>
   token: string,
   expectedKind: T['kind']
 ): T {
+  if (token.length > 4096) {
+    throw new AuthVerificationError(400, 'Invalid verification token. Please request a new code.');
+  }
   const parts = token.split('.');
   if (parts.length !== 2 || !parts[0] || !parts[1]) {
     throw new AuthVerificationError(400, 'Invalid verification token. Please request a new code.');
@@ -192,6 +223,47 @@ function parseResendErrorMessage(rawBody: string): string {
   }
 }
 
+type SmtpTransporter = ReturnType<typeof nodemailer.createTransport>;
+let cachedSmtpKey = '';
+let cachedSmtpTransporter: SmtpTransporter | null = null;
+
+function getPooledSmtpTransporter(smtp: {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+}): SmtpTransporter {
+  const configKey = `${smtp.host}|${smtp.port}|${smtp.secure}|${smtp.user}|${smtp.pass}`;
+  if (cachedSmtpTransporter && cachedSmtpKey === configKey) {
+    return cachedSmtpTransporter;
+  }
+  if (cachedSmtpTransporter) {
+    try {
+      cachedSmtpTransporter.close();
+    } catch {
+      // ignore close errors
+    }
+  }
+  cachedSmtpTransporter = nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.secure,
+    auth: {
+      user: smtp.user,
+      pass: smtp.pass,
+    },
+    pool: true,
+    maxConnections: 10,
+    maxMessages: 200,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+  });
+  cachedSmtpKey = configKey;
+  return cachedSmtpTransporter;
+}
+
 async function sendViaResend(params: {
   apiKey: string;
   from: string;
@@ -213,6 +285,7 @@ async function sendViaResend(params: {
       text: params.text,
       html: params.html,
     }),
+    signal: AbortSignal.timeout(12_000),
   });
   const body = response.ok ? '' : await response.text().catch(() => '');
   return { ok: response.ok, status: response.status, body };
@@ -307,15 +380,7 @@ async function deliverVerificationEmail(params: {
   }
 
   if (smtp) {
-    const transporter = nodemailer.createTransport({
-      host: smtp.host,
-      port: smtp.port,
-      secure: smtp.secure,
-      auth: {
-        user: smtp.user,
-        pass: smtp.pass,
-      },
-    });
+    const transporter = getPooledSmtpTransporter(smtp);
 
     try {
       await transporter.sendMail({
@@ -390,14 +455,19 @@ export async function sendVerificationCode(params: {
     code,
   });
 
-  pendingChallenges.set(challengeId, {
+  setBounded(
+    pendingChallenges,
     challengeId,
-    email: emailCheck.normalized,
-    codeHash,
-    expiresAt,
-    attempts: 0,
-  });
-  emailCooldowns.set(emailCheck.normalized, now + RESEND_COOLDOWN_MS);
+    {
+      challengeId,
+      email: emailCheck.normalized,
+      codeHash,
+      expiresAt,
+      attempts: 0,
+    },
+    MAX_PENDING_CHALLENGES
+  );
+  setBounded(emailCooldowns, emailCheck.normalized, now + RESEND_COOLDOWN_MS, MAX_EMAIL_COOLDOWNS);
 
   const challengeToken = signToken({
     kind: 'challenge',
@@ -472,11 +542,16 @@ export function verifyEmailCode(params: {
 
   const jti = crypto.randomUUID();
   const expiresAt = Date.now() + VERIFIED_TOKEN_TTL_MS;
-  verifiedRecords.set(jti, {
+  setBounded(
+    verifiedRecords,
     jti,
-    email: challenge.email,
-    expiresAt,
-  });
+    {
+      jti,
+      email: challenge.email,
+      expiresAt,
+    },
+    MAX_VERIFIED_RECORDS
+  );
 
   const verificationToken = signToken({
     kind: 'verified',

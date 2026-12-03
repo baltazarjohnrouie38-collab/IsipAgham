@@ -27,6 +27,8 @@ import {
 const app = express();
 const PORT = 3000;
 
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 
 const upload = multer({
@@ -194,11 +196,13 @@ app.post(
 
 app.post('/api/generate-study-set', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
   try {
-    const { title, course, extractedText, focus } = req.body as {
+    const { title, course, extractedText, focus, questionCount, cardCount } = req.body as {
       title?: unknown;
       course?: unknown;
       extractedText?: unknown;
       focus?: unknown;
+      questionCount?: unknown;
+      cardCount?: unknown;
     };
 
     if (typeof title !== 'string' || !title.trim() || title.length > 160) {
@@ -215,13 +219,29 @@ app.post('/api/generate-study-set', requireAuth, aiLimiter, async (req: Authenti
     }
 
     const safeFocus =
-      focus === 'flashcards' || focus === 'reviewer' || focus === 'quiz' ? focus : 'all';
+      focus === 'flashcards' ||
+      focus === 'full_flashcards' ||
+      focus === 'reviewer' ||
+      focus === 'quiz' ||
+      focus === 'full_quiz'
+        ? focus
+        : 'all';
+    const safeQuestionCount =
+      typeof questionCount === 'number' && Number.isFinite(questionCount)
+        ? Math.min(25, Math.max(6, Math.round(questionCount)))
+        : undefined;
+    const safeCardCount =
+      typeof cardCount === 'number' && Number.isFinite(cardCount)
+        ? Math.min(30, Math.max(6, Math.round(cardCount)))
+        : undefined;
 
     const generated = await generateStudySetFromMaterial({
       title: title.trim(),
       course,
       extractedText: redactPotentialPii(extractedText),
       focus: safeFocus,
+      questionCount: safeQuestionCount,
+      cardCount: safeCardCount,
     });
 
     res.json(generated);
@@ -326,6 +346,26 @@ app.post('/api/tts', requireAuth, ttsLimiter, async (req: AuthenticatedRequest, 
 
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
+    const devSwKillSwitch = `
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+      await self.registration.unregister();
+      const clients = await self.clients.matchAll({ type: 'window' });
+      for (const client of clients) client.navigate(client.url);
+    } catch {}
+  })());
+});
+`;
+    app.get(['/dev-sw.js', '/sw.js'], (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, max-age=0');
+      res.send(devSwKillSwitch);
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -359,15 +399,59 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        maxAge: '1y',
+        immutable: true,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  app.use(
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (res.headersSent) {
+        next(err);
+        return;
+      }
+      if (err instanceof SyntaxError && 'body' in err) {
+        res.status(400).json({ error: 'Invalid JSON request body.' });
+        return;
+      }
+      const status =
+        typeof (err as { status?: number })?.status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+      if (status === 413) {
+        res.status(413).json({ error: 'Request payload too large.' });
+        return;
+      }
+      console.error('Unhandled server error:', err);
+      res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: 'Something went wrong on the server. Please try again shortly.',
+      });
+    }
+  );
+
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`IsipAgham server listening on http://0.0.0.0:${PORT}`);
   });
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+  server.requestTimeout = 120_000;
 }
 
 void startServer();

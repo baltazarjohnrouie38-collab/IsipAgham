@@ -47,7 +47,14 @@ export class ErrorBoundary extends React.Component<
               fullWidth
               onClick={() => {
                 this.setState({ hasError: false, message: '' });
-                window.location.reload();
+                if (typeof window.caches !== 'undefined') {
+                  void window.caches
+                    .keys()
+                    .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k))))
+                    .finally(() => window.location.reload());
+                } else {
+                  window.location.reload();
+                }
               }}
             >
               Reload IsipAgham

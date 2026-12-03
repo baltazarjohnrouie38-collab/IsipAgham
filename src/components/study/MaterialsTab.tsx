@@ -1,17 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  FileUp,
-  FileText,
-  Layers,
-  Trash2,
   BookMarked,
+  ClipboardCheck,
   Eye,
   EyeOff,
+  FileText,
+  FileUp,
+  Image as ImageIcon,
+  Layers,
+  Sparkles,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { SEED_PHYSICS_MATERIALS } from '../../data/seedMaterials';
 import { extractDocumentApi, generateStudySetApi } from '../../lib/api';
+import { createMaterialImagePreview, isImageFile } from '../../lib/imagePreview';
 import {
   deleteStudyMaterial,
   saveStudyMaterial,
@@ -26,10 +31,16 @@ import { MathText } from '../ui/MathText';
 
 interface MaterialsTabProps {
   materials: StudyMaterial[];
-  onGeneratedSet: (setId: string) => void;
+  onGeneratedSet: (setId: string, targetTab?: 'flashcards' | 'quiz') => void;
 }
 
-type GenerateFocus = 'all' | 'flashcards' | 'reviewer' | 'quiz';
+type GenerateFocus =
+  | 'all'
+  | 'full_flashcards'
+  | 'flashcards'
+  | 'reviewer'
+  | 'quiz'
+  | 'full_quiz';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -46,28 +57,44 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
   );
 
   useEffect(() => {
-    if (searchParams.get('mode') === 'text') {
-      setInputMode('text');
-    }
+    setInputMode(searchParams.get('mode') === 'text' ? 'text' : 'file');
   }, [searchParams]);
 
   const [title, setTitle] = useState('');
   const [course, setCourse] = useState<PhysicsCourse>(profile?.course || 'Physics 1');
   const [pastedText, setPastedText] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [localImagePreviewUrl, setLocalImagePreviewUrl] = useState<string | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [generateFocus, setGenerateFocus] = useState<GenerateFocus>('all');
 
   const [extracting, setExtracting] = useState(false);
+  const [creatingDirectFlashcards, setCreatingDirectFlashcards] = useState(false);
+  const [creatingDirectQuiz, setCreatingDirectQuiz] = useState(false);
   const [generatingId, setGeneratingId] = useState<string | null>(null);
+  const [generatingFlashcardsId, setGeneratingFlashcardsId] = useState<string | null>(null);
+  const [generatingQuizId, setGeneratingQuizId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [courseFilter, setCourseFilter] = useState<'All' | PhysicsCourse>('All');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [showOcrById, setShowOcrById] = useState<Record<string, boolean>>({});
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  useEffect(() => {
+    if (!selectedFile || !isImageFile(selectedFile)) {
+      setLocalImagePreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(selectedFile);
+    setLocalImagePreviewUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedFile]);
+
+  const applySelectedFile = (file: File | null) => {
     setErrorMsg(null);
-    const file = e.target.files?.[0] || null;
     if (!file) {
       setSelectedFile(null);
       return;
@@ -84,60 +111,176 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
     }
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    applySelectedFile(e.target.files?.[0] || null);
+  };
+
+  const clearSelectedFile = () => {
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleDropFile = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    const file = e.dataTransfer.files?.[0] || null;
+    if (file) {
+      applySelectedFile(file);
+    }
+  };
+
+  const extractAndSaveCurrentInput = async (): Promise<{
+    materialId: string;
+    title: string;
+    course: PhysicsCourse;
+    extractedText: string;
+  } | null> => {
+    if (!user) return null;
+    const cleanTitle = title.trim();
+    if (!cleanTitle) {
+      setErrorMsg('Please enter a title for your study material.');
+      return null;
+    }
+
+    let extractedText = '';
+    let sourceType: MaterialSourceType = 'text';
+    let previewImageUrl: string | undefined;
+
+    if (inputMode === 'file') {
+      if (!selectedFile) {
+        setErrorMsg('Please select a photo, PDF, PPTX, DOCX, or TXT file.');
+        return null;
+      }
+      const [result, preview] = await Promise.all([
+        extractDocumentApi(selectedFile),
+        isImageFile(selectedFile)
+          ? createMaterialImagePreview(selectedFile)
+          : Promise.resolve(undefined),
+      ]);
+      extractedText = result.extractedText;
+      sourceType = result.sourceType;
+      previewImageUrl = preview;
+    } else {
+      if (pastedText.trim().length < 20) {
+        setErrorMsg('Please paste at least 20 characters of text or notes.');
+        return null;
+      }
+      extractedText = pastedText.trim();
+      sourceType = 'text';
+    }
+
+    const materialId = await saveStudyMaterial({
+      userId: user.uid,
+      title: cleanTitle,
+      course,
+      sourceType,
+      extractedText,
+      previewImageUrl,
+    });
+
+    void toggleChecklistItem('upload_material', true).catch(() => undefined);
+    setTitle('');
+    setPastedText('');
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    return { materialId, title: cleanTitle, course, extractedText };
+  };
+
   const handleSaveMaterial = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
     setErrorMsg(null);
     setStatusMsg(null);
-
-    const cleanTitle = title.trim();
-    if (!cleanTitle) {
-      setErrorMsg('Please enter a title for your study material.');
-      return;
-    }
-
     setExtracting(true);
     try {
-      let extractedText = '';
-      let sourceType: MaterialSourceType = 'text';
-
-      if (inputMode === 'file') {
-        if (!selectedFile) {
-          setErrorMsg('Please select a PDF, PPTX, DOCX, or photo file.');
-          setExtracting(false);
-          return;
-        }
-        const result = await extractDocumentApi(selectedFile);
-        extractedText = result.extractedText;
-        sourceType = result.sourceType;
-      } else {
-        if (pastedText.trim().length < 20) {
-          setErrorMsg('Please paste at least 20 characters of Physics notes.');
-          setExtracting(false);
-          return;
-        }
-        extractedText = pastedText.trim();
-        sourceType = 'text';
+      const saved = await extractAndSaveCurrentInput();
+      if (saved) {
+        setStatusMsg(
+          `Saved "${saved.title}"! Tap "Full Flashcards", "Full Quiz", or "Study Set" below.`
+        );
       }
-
-      await saveStudyMaterial({
-        userId: user.uid,
-        title: cleanTitle,
-        course,
-        sourceType,
-        extractedText,
-      });
-
-      void toggleChecklistItem('upload_material', true).catch(() => undefined);
-      setTitle('');
-      setPastedText('');
-      setSelectedFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      setStatusMsg(`Saved "${cleanTitle}"! Now tap "Generate Study Set" below to create flashcards and a quiz.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save material.');
     } finally {
       setExtracting(false);
+    }
+  };
+
+  const handleSaveAndLaunchFullFlashcards = async () => {
+    if (!user) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setCreatingDirectFlashcards(true);
+    try {
+      const saved = await extractAndSaveCurrentInput();
+      if (!saved) {
+        setCreatingDirectFlashcards(false);
+        return;
+      }
+      const generated = await generateStudySetApi({
+        title: saved.title,
+        course: saved.course,
+        extractedText: saved.extractedText,
+        focus: 'full_flashcards',
+        cardCount: 25,
+      });
+      const setId = await saveStudySet({
+        userId: user.uid,
+        materialId: saved.materialId,
+        title: `${saved.title} · Full Flashcards`,
+        course: saved.course,
+        reviewerSummary: generated.reviewerSummary,
+        flashcards: generated.flashcards,
+        quizQuestions: generated.quizQuestions,
+      });
+      void toggleChecklistItem('generate_flashcards', true).catch(() => undefined);
+      onGeneratedSet(setId, 'flashcards');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Could not build full flashcard set from this material.'
+      );
+    } finally {
+      setCreatingDirectFlashcards(false);
+    }
+  };
+
+  const handleSaveAndLaunchFullQuiz = async () => {
+    if (!user) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setCreatingDirectQuiz(true);
+    try {
+      const saved = await extractAndSaveCurrentInput();
+      if (!saved) {
+        setCreatingDirectQuiz(false);
+        return;
+      }
+      const generated = await generateStudySetApi({
+        title: saved.title,
+        course: saved.course,
+        extractedText: saved.extractedText,
+        focus: 'full_quiz',
+        questionCount: 20,
+      });
+      const setId = await saveStudySet({
+        userId: user.uid,
+        materialId: saved.materialId,
+        title: `${saved.title} · Full Quiz`,
+        course: saved.course,
+        reviewerSummary: generated.reviewerSummary,
+        flashcards: generated.flashcards,
+        quizQuestions: generated.quizQuestions,
+      });
+      void toggleChecklistItem('generate_flashcards', true).catch(() => undefined);
+      onGeneratedSet(setId, 'quiz');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not build full quiz from this document.'
+      );
+    } finally {
+      setCreatingDirectQuiz(false);
     }
   };
 
@@ -174,23 +317,42 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
     }
   };
 
-  const handleGenerateStudySet = async (mat: StudyMaterial) => {
+  const handleGenerateStudySet = async (mat: StudyMaterial, focusOverride?: GenerateFocus) => {
     if (!user) return;
+    const activeFocus = focusOverride || generateFocus;
+    const isFullQuiz = activeFocus === 'full_quiz';
+    const isFullFlashcards = activeFocus === 'full_flashcards';
+
     setErrorMsg(null);
     setStatusMsg(null);
-    setGeneratingId(mat.id);
+    if (isFullQuiz) {
+      setGeneratingQuizId(mat.id);
+    } else if (isFullFlashcards) {
+      setGeneratingFlashcardsId(mat.id);
+    } else {
+      setGeneratingId(mat.id);
+    }
+
     try {
       const generated = await generateStudySetApi({
         title: mat.title,
         course: mat.course,
         extractedText: mat.extractedText,
-        focus: generateFocus,
+        focus: activeFocus,
+        ...(isFullQuiz ? { questionCount: 20 } : {}),
+        ...(isFullFlashcards ? { cardCount: 25 } : {}),
       });
+
+      const titleSuffix = isFullQuiz
+        ? ' · Full Quiz'
+        : isFullFlashcards
+        ? ' · Full Flashcards'
+        : '';
 
       const setId = await saveStudySet({
         userId: user.uid,
         materialId: mat.id,
-        title: mat.title,
+        title: `${mat.title}${titleSuffix}`,
         course: mat.course,
         reviewerSummary: generated.reviewerSummary,
         flashcards: generated.flashcards,
@@ -198,16 +360,22 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
       });
 
       void toggleChecklistItem('generate_flashcards', true).catch(() => undefined);
-      onGeneratedSet(setId);
+      onGeneratedSet(
+        setId,
+        isFullQuiz || activeFocus === 'quiz' ? 'quiz' : 'flashcards'
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to generate study set.');
     } finally {
       setGeneratingId(null);
+      setGeneratingFlashcardsId(null);
+      setGeneratingQuizId(null);
     }
   };
 
   const filteredMaterials =
     courseFilter === 'All' ? materials : materials.filter((m) => m.course === courseFilter);
+  const uploadBusy = extracting || creatingDirectFlashcards || creatingDirectQuiz;
 
   return (
     <div className="space-y-6">
@@ -230,7 +398,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
               Add Study Material
             </h2>
             <p className="text-sm text-slate-600 dark:text-neutral-400">
-              Drop in PDF, PPTX, DOCX, photo notes (OCR), or pasted text (max 10 MB). Do not upload personal info.
+              Upload photos of notes, PDFs, PPTX, DOCX, TXT/MD/CSV, or paste text (max 10 MB). Do not upload personal info.
             </p>
           </div>
           <Button
@@ -257,7 +425,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                 : 'text-slate-600 dark:text-neutral-400'
             }`}
           >
-            Upload File
+            Upload Image / File
           </button>
           <button
             type="button"
@@ -277,7 +445,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
             <div className="sm:col-span-2">
               <Input
                 label="Material Title"
-                placeholder="e.g., Week 3 Projectile Motion Slides"
+                placeholder="e.g., Week 3 Projectile Motion Notes"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={160}
@@ -296,44 +464,181 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
           </div>
 
           {inputMode === 'file' ? (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <label
                 htmlFor="material-file-upload"
                 className="block text-sm font-medium text-slate-800 dark:text-neutral-200"
               >
-                Choose File (.pdf, .pptx, .docx, .png, .jpg, .webp)
+                Upload Photo / Image or Document (.png, .jpg, .webp, .pdf, .pptx, .docx, .txt, .md, .csv)
               </label>
+
               <input
                 ref={fileInputRef}
                 id="material-file-upload"
                 type="file"
-                accept=".pdf,.pptx,.docx,.png,.jpg,.jpeg,.webp"
+                accept=".pdf,.pptx,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp"
                 onChange={handleFileChange}
-                className="block w-full max-w-full rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs sm:text-sm text-slate-700 dark:text-neutral-300 file:mr-3 sm:file:mr-4 file:py-2.5 file:px-3 sm:file:px-4 file:rounded-l-xl file:border-0 file:text-xs sm:file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-800 dark:file:bg-blue-950 dark:file:text-blue-300 hover:file:bg-blue-100 cursor-pointer overflow-hidden text-ellipsis"
+                className="sr-only"
               />
-              {selectedFile && (
-                <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
-                  Selected: {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
-                </p>
+
+              {localImagePreviewUrl && selectedFile ? (
+                <div className="rounded-2xl border border-stone-200 dark:border-neutral-800 bg-[#FAF9F6] dark:bg-neutral-950 p-3 sm:p-4 space-y-3">
+                  <div className="relative rounded-xl overflow-hidden bg-white dark:bg-neutral-900 border border-stone-200 dark:border-neutral-800 flex items-center justify-center">
+                    <img
+                      src={localImagePreviewUrl}
+                      alt={selectedFile.name}
+                      className="max-h-80 w-auto max-w-full object-contain mx-auto"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ImageIcon className="h-4 w-4 text-blue-700 dark:text-blue-400 shrink-0" aria-hidden="true" />
+                      <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-neutral-200 truncate">
+                        {selectedFile.name}
+                      </span>
+                      <span className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums shrink-0">
+                        ({(selectedFile.size / 1024).toFixed(1)} KB)
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        Change Image
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Remove selected image"
+                        icon={<X className="h-4 w-4" />}
+                        onClick={clearSelectedFile}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : selectedFile ? (
+                <div className="rounded-2xl border border-stone-200 dark:border-neutral-800 bg-[#FAF9F6] dark:bg-neutral-950 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-11 w-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
+                      <FileText className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 dark:text-neutral-100 truncate">
+                        {selectedFile.name}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
+                        {(selectedFile.size / 1024).toFixed(1)} KB · Ready to extract
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      Change File
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label="Remove selected file"
+                      icon={<X className="h-4 w-4" />}
+                      onClick={clearSelectedFile}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingFile(true);
+                  }}
+                  onDragLeave={() => setIsDraggingFile(false)}
+                  onDrop={handleDropFile}
+                  className={`rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-colors cursor-pointer ${
+                    isDraggingFile
+                      ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/30'
+                      : 'border-stone-300 dark:border-neutral-700 bg-[#FAF9F6] dark:bg-neutral-950 hover:border-blue-500 dark:hover:border-blue-500'
+                  }`}
+                >
+                  <div className="mx-auto h-12 w-12 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 flex items-center justify-center mb-3">
+                    <ImageIcon className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-neutral-100">
+                    Click to choose an image or document, or drag &amp; drop here
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-neutral-400 mt-1">
+                    Images (PNG, JPG, WebP) show a live visual preview · Also supports PDF, DOCX, PPTX, TXT, MD, CSV
+                  </p>
+                </div>
               )}
             </div>
           ) : (
             <Textarea
-              label="Physics Notes / Reviewer Text"
-              placeholder="Paste your lecture notes, formulas, or module text here..."
+              label="Study Notes / Document Text"
+              placeholder="Paste your lecture notes, reviewer text, or formulas here..."
               value={pastedText}
               onChange={(e) => setPastedText(e.target.value)}
               rows={6}
             />
           )}
 
-          <Button
-            type="submit"
-            loading={extracting}
-            icon={inputMode === 'file' ? <FileUp className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-          >
-            {extracting ? 'Extracting Text...' : 'Extract & Save Material'}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="submit"
+              loading={extracting}
+              disabled={creatingDirectFlashcards || creatingDirectQuiz}
+              icon={inputMode === 'file' ? <FileUp className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+            >
+              {extracting ? 'Saving Material...' : 'Extract & Save Material'}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              loading={creatingDirectFlashcards}
+              disabled={extracting || creatingDirectQuiz}
+              icon={<Sparkles className="h-4 w-4" />}
+              onClick={() => {
+                void handleSaveAndLaunchFullFlashcards();
+              }}
+            >
+              {creatingDirectFlashcards
+                ? 'Building Full Flashcards...'
+                : 'Extract & Start Full Flashcards'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              loading={creatingDirectQuiz}
+              disabled={uploadBusy && !creatingDirectQuiz}
+              icon={<ClipboardCheck className="h-4 w-4" />}
+              onClick={() => {
+                void handleSaveAndLaunchFullQuiz();
+              }}
+            >
+              {creatingDirectQuiz ? 'Building Full Quiz...' : 'Extract & Start Full Quiz'}
+            </Button>
+          </div>
         </form>
       </Card>
 
@@ -345,21 +650,23 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
               Your Study Materials ({filteredMaterials.length})
             </h2>
             <p className="text-xs text-slate-500 dark:text-neutral-400">
-              Choose what to emphasize before tapping Generate.
+              Generate a full 25-card flashcard deck, a 20-item quiz, or a complete study set from any uploaded photo, PDF, document, or note.
             </p>
           </div>
 
           <div className="flex flex-wrap items-end gap-3 min-w-0 w-full md:w-auto">
-            <div className="w-full sm:w-56">
+            <div className="w-full sm:w-60">
               <Select
                 label="What to generate"
                 value={generateFocus}
                 onChange={(e) => setGenerateFocus(e.target.value as GenerateFocus)}
               >
                 <option value="all">All (Flashcards, Reviewer &amp; Quiz)</option>
-                <option value="flashcards">Flashcards Focus (More cards)</option>
+                <option value="full_flashcards">Full Flashcards (25 cards)</option>
+                <option value="full_quiz">Full Quiz (20 mixed questions)</option>
+                <option value="flashcards">Flashcards Focus (14 cards)</option>
                 <option value="reviewer">Reviewer Summary Focus</option>
-                <option value="quiz">Mixed Quiz Focus (More questions)</option>
+                <option value="quiz">Mixed Quiz Focus (15 questions)</option>
               </Select>
             </div>
 
@@ -388,7 +695,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
               No Study Materials yet
             </p>
             <p className="text-sm text-slate-600 dark:text-neutral-400 max-w-md mx-auto">
-              Upload a PDF, PPTX, DOCX, photo of your notes, paste text above, or click Load Sample Physics Notes to start right away.
+              Upload a photo of your notes, PDF, PPTX, DOCX, paste text above, or click Load Sample Physics Notes to start right away.
             </p>
           </Card>
         ) : (
@@ -396,16 +703,43 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
             {filteredMaterials.map((mat) => {
               const isExpanded = expandedId === mat.id;
               const isGenerating = generatingId === mat.id;
+              const isGeneratingFlashcards = generatingFlashcardsId === mat.id;
+              const isGeneratingQuiz = generatingQuizId === mat.id;
+              const busyElsewhere =
+                (generatingId !== null && !isGenerating) ||
+                (generatingFlashcardsId !== null && !isGeneratingFlashcards) ||
+                (generatingQuizId !== null && !isGeneratingQuiz);
+              const showOcrText = Boolean(showOcrById[mat.id]);
+
               return (
                 <Card key={mat.id} className="space-y-3">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <h3 className="text-base font-bold text-slate-900 dark:text-neutral-100 truncate">
-                        {mat.title}
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
-                        {mat.course} · {mat.sourceType.toUpperCase()} · {mat.extractedText.length.toLocaleString()} characters
-                      </p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      {mat.previewImageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(isExpanded ? null : mat.id)}
+                          aria-label={`View image for ${mat.title}`}
+                          className="h-14 w-14 rounded-xl overflow-hidden border border-stone-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+                        >
+                          <img
+                            src={mat.previewImageUrl}
+                            alt={mat.title}
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+                      )}
+                      <div className="space-y-1 min-w-0">
+                        <h3 className="text-base font-bold text-slate-900 dark:text-neutral-100 truncate">
+                          {mat.title}
+                        </h3>
+                        <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
+                          {mat.course} · {mat.sourceType.toUpperCase()}
+                          {mat.previewImageUrl
+                            ? ' · Image Saved'
+                            : ` · ${mat.extractedText.length.toLocaleString()} characters`}
+                        </p>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -415,19 +749,47 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                         icon={isExpanded ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         onClick={() => setExpandedId(isExpanded ? null : mat.id)}
                       >
-                        {isExpanded ? 'Hide Text' : 'Preview'}
+                        {isExpanded
+                          ? 'Hide'
+                          : mat.previewImageUrl
+                          ? 'View Image'
+                          : 'Preview'}
                       </Button>
                       <Button
                         variant="primary"
                         size="sm"
+                        loading={isGeneratingFlashcards}
+                        disabled={busyElsewhere || isGenerating || isGeneratingQuiz}
+                        icon={<Sparkles className="h-4 w-4" />}
+                        onClick={() => {
+                          void handleGenerateStudySet(mat, 'full_flashcards');
+                        }}
+                      >
+                        {isGeneratingFlashcards ? 'Building Deck...' : 'Full Flashcards'}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={isGeneratingQuiz}
+                        disabled={busyElsewhere || isGenerating || isGeneratingFlashcards}
+                        icon={<ClipboardCheck className="h-4 w-4" />}
+                        onClick={() => {
+                          void handleGenerateStudySet(mat, 'full_quiz');
+                        }}
+                      >
+                        {isGeneratingQuiz ? 'Building Quiz...' : 'Full Quiz'}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
                         loading={isGenerating}
-                        disabled={generatingId !== null && !isGenerating}
+                        disabled={busyElsewhere || isGeneratingFlashcards || isGeneratingQuiz}
                         icon={<Layers className="h-4 w-4" />}
                         onClick={() => {
                           void handleGenerateStudySet(mat);
                         }}
                       >
-                        {isGenerating ? 'Generating Set...' : 'Generate Study Set'}
+                        {isGenerating ? 'Generating...' : 'Study Set'}
                       </Button>
                       <Button
                         variant="ghost"
@@ -448,8 +810,36 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                   </div>
 
                   {isExpanded && (
-                    <div className="text-sm text-slate-700 dark:text-neutral-300 bg-[#FAF9F6] dark:bg-neutral-950 border border-stone-200 dark:border-neutral-800 rounded-xl p-4 max-h-64 overflow-y-auto leading-relaxed">
-                      <MathText text={mat.extractedText} />
+                    <div className="space-y-3">
+                      {mat.previewImageUrl && (
+                        <div className="rounded-xl border border-stone-200 dark:border-neutral-800 bg-[#FAF9F6] dark:bg-neutral-950 p-3 space-y-2.5">
+                          <img
+                            src={mat.previewImageUrl}
+                            alt={mat.title}
+                            className="max-h-[420px] w-auto max-w-full rounded-lg object-contain mx-auto"
+                          />
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setShowOcrById((prev) => ({
+                                  ...prev,
+                                  [mat.id]: !prev[mat.id],
+                                }))
+                              }
+                              className="text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              {showOcrText ? 'Hide Extracted Notes' : 'Show Extracted Notes'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {(!mat.previewImageUrl || showOcrText) && (
+                        <div className="text-sm text-slate-700 dark:text-neutral-300 bg-[#FAF9F6] dark:bg-neutral-950 border border-stone-200 dark:border-neutral-800 rounded-xl p-4 max-h-64 overflow-y-auto leading-relaxed">
+                          <MathText text={mat.extractedText} />
+                        </div>
+                      )}
                     </div>
                   )}
                 </Card>

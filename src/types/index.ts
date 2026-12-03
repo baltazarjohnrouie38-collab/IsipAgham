@@ -66,6 +66,7 @@ export interface StudyMaterial {
   course: PhysicsCourse;
   sourceType: MaterialSourceType;
   extractedText: string;
+  previewImageUrl?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

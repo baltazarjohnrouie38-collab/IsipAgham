@@ -38,6 +38,67 @@ function cleanErrorMessage(raw: string | undefined, fallback: string): string {
   return trimmed;
 }
 
+function createTimeoutFetchOptions(
+  timeoutMs: number,
+  externalSignal?: AbortSignal
+): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error('Request timed out. Please try again.'));
+  }, timeoutMs);
+
+  const onExternalAbort = () => {
+    controller.abort(externalSignal?.reason);
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      window.clearTimeout(timer);
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      window.clearTimeout(timer);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+      if (timedOut) {
+        // no-op; preserves signal reason
+      }
+    },
+  };
+}
+
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit,
+  timeoutMs: number,
+  externalSignal?: AbortSignal
+): Promise<Response> {
+  const { signal, cleanup } = createTimeoutFetchOptions(timeoutMs, externalSignal);
+  try {
+    return await fetch(input, { ...init, signal });
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('timed out')) {
+      throw err;
+    }
+    if (signal.aborted && !externalSignal?.aborted) {
+      throw new Error('Request timed out. Please check your connection and try again.');
+    }
+    throw err;
+  } finally {
+    cleanup();
+  }
+}
+
 async function parseJsonResponse<T>(response: Response, fallbackError: string): Promise<T & { error?: string }> {
   const text = await response.text();
   if (!text) {
@@ -48,8 +109,14 @@ async function parseJsonResponse<T>(response: Response, fallbackError: string): 
   }
   const trimmed = text.trim();
   if (trimmed.startsWith('<')) {
+    let routePath = '/api';
+    try {
+      routePath = new URL(response.url || '/api', 'http://localhost').pathname;
+    } catch {
+      routePath = '/api';
+    }
     throw new Error(
-      `API route not found (${new URL(response.url || 'http://localhost/api', 'http://localhost').pathname} returned HTML instead of JSON, HTTP ${response.status}). Make sure your Worker or backend server is deployed.`
+      `API route not found (${routePath} returned HTML instead of JSON, HTTP ${response.status}). Make sure your Worker or backend server is deployed.`
     );
   }
   try {
@@ -67,11 +134,15 @@ export async function extractDocumentApi(file: File): Promise<{
   const formData = new FormData();
   formData.append('file', file);
 
-  const response = await fetch('/api/extract', {
-    method: 'POST',
-    headers,
-    body: formData,
-  });
+  const response = await fetchWithTimeout(
+    '/api/extract',
+    {
+      method: 'POST',
+      headers,
+      body: formData,
+    },
+    45_000
+  );
 
   const data = await parseJsonResponse<{
     extractedText?: string;
@@ -92,17 +163,23 @@ export async function generateStudySetApi(params: {
   title: string;
   course: PhysicsCourse;
   extractedText: string;
-  focus?: 'all' | 'flashcards' | 'reviewer' | 'quiz';
+  focus?: 'all' | 'flashcards' | 'full_flashcards' | 'reviewer' | 'quiz' | 'full_quiz';
+  questionCount?: number;
+  cardCount?: number;
 }): Promise<GeneratedStudySetPayload> {
   const authHeaders = await getAuthHeader();
-  const response = await fetch('/api/generate-study-set', {
-    method: 'POST',
-    headers: {
-      ...authHeaders,
-      'Content-Type': 'application/json',
+  const response = await fetchWithTimeout(
+    '/api/generate-study-set',
+    {
+      method: 'POST',
+      headers: {
+        ...authHeaders,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(params),
     },
-    body: JSON.stringify(params),
-  });
+    95_000
+  );
 
   const data = await parseJsonResponse<GeneratedStudySetPayload>(
     response,
@@ -129,14 +206,18 @@ export async function askPhysicsTutorApi(params: {
   const endpoint = customAiEndpoint || '/api/ai-chat';
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        ...authHeaders,
-        'Content-Type': 'application/json',
+    const response = await fetchWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        headers: {
+          ...authHeaders,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(params),
       },
-      body: JSON.stringify(params),
-    });
+      60_000
+    );
 
     const data = await parseJsonResponse<{ answer?: string; retryable?: boolean }>(
       response,
@@ -167,18 +248,22 @@ export async function synthesizeSpeechApi(params: {
   signal?: AbortSignal;
 }): Promise<{ audioBase64: string; mimeType: string; provider?: 'elevenlabs' | 'gemini' }> {
   const authHeaders = await getAuthHeader();
-  const response = await fetch('/api/tts', {
-    method: 'POST',
-    headers: {
-      ...authHeaders,
-      'Content-Type': 'application/json',
+  const response = await fetchWithTimeout(
+    '/api/tts',
+    {
+      method: 'POST',
+      headers: {
+        ...authHeaders,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        text: params.text,
+        voiceName: params.voiceName,
+      }),
     },
-    body: JSON.stringify({
-      text: params.text,
-      voiceName: params.voiceName,
-    }),
-    signal: params.signal,
-  });
+    30_000,
+    params.signal
+  );
 
   const data = await parseJsonResponse<{
     audioBase64?: string;
@@ -206,13 +291,17 @@ export async function sendEmailVerificationCodeApi(params: {
   expiresInSeconds: number;
   cooldownSeconds: number;
 }> {
-  const response = await fetch('/api/auth/send-verification-code', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
+  const response = await fetchWithTimeout(
+    '/api/auth/send-verification-code',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(params),
     },
-    body: JSON.stringify(params),
-  });
+    20_000
+  );
 
   const data = await parseJsonResponse<{
     challengeToken?: string;
@@ -242,13 +331,17 @@ export async function verifyEmailCodeApi(params: {
   verificationToken: string;
   expiresInSeconds: number;
 }> {
-  const response = await fetch('/api/auth/verify-code', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
+  const response = await fetchWithTimeout(
+    '/api/auth/verify-code',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(params),
     },
-    body: JSON.stringify(params),
-  });
+    20_000
+  );
 
   const data = await parseJsonResponse<{
     verified?: boolean;
@@ -273,13 +366,17 @@ export async function validateSignupApi(params: {
   password: string;
   verificationToken: string;
 }): Promise<{ ok: true; email: string; username: string }> {
-  const response = await fetch('/api/auth/validate-signup', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
+  const response = await fetchWithTimeout(
+    '/api/auth/validate-signup',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(params),
     },
-    body: JSON.stringify(params),
-  });
+    20_000
+  );
 
   const data = await parseJsonResponse<{
     ok?: boolean;

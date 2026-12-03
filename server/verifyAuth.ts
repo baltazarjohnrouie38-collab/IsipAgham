@@ -13,25 +13,47 @@ const PROJECT_ID = firebaseConfig.projectId;
 
 let cachedCerts: Record<string, string> = {};
 let certsExpiryMs = 0;
+let inFlightCertsPromise: Promise<Record<string, string>> | null = null;
 
 async function getFirebasePublicCerts(): Promise<Record<string, string>> {
   if (Date.now() < certsExpiryMs && Object.keys(cachedCerts).length > 0) {
     return cachedCerts;
   }
 
-  const res = await fetch(
-    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
-  );
-  if (!res.ok) {
-    throw new Error(`Failed to fetch Firebase public keys (${res.status})`);
+  if (inFlightCertsPromise) {
+    return inFlightCertsPromise;
   }
 
-  const cacheControl = res.headers.get('cache-control') || '';
-  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
-  const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
-  cachedCerts = (await res.json()) as Record<string, string>;
-  certsExpiryMs = Date.now() + maxAgeSec * 1000;
-  return cachedCerts;
+  inFlightCertsPromise = (async () => {
+    try {
+      const res = await fetch(
+        'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
+        { signal: AbortSignal.timeout(8_000) }
+      );
+      if (!res.ok) {
+        if (Object.keys(cachedCerts).length > 0) {
+          return cachedCerts;
+        }
+        throw new Error(`Failed to fetch Firebase public keys (${res.status})`);
+      }
+
+      const cacheControl = res.headers.get('cache-control') || '';
+      const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
+      const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+      cachedCerts = (await res.json()) as Record<string, string>;
+      certsExpiryMs = Date.now() + Math.max(60, maxAgeSec) * 1000;
+      return cachedCerts;
+    } catch (err) {
+      if (Object.keys(cachedCerts).length > 0) {
+        return cachedCerts;
+      }
+      throw err;
+    } finally {
+      inFlightCertsPromise = null;
+    }
+  })();
+
+  return inFlightCertsPromise;
 }
 
 function base64UrlDecode(segment: string): Buffer {
@@ -45,6 +67,9 @@ export interface AuthenticatedRequest extends Request {
 }
 
 export async function verifyFirebaseToken(token: string): Promise<string> {
+  if (token.length > 8192) {
+    throw new Error('Authentication token too large');
+  }
   const parts = token.split('.');
   if (parts.length !== 3) {
     throw new Error('Invalid token format');

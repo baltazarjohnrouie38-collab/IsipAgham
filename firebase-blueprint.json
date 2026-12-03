@@ -57,7 +57,7 @@
     },
     "StudyMaterial": {
       "title": "StudyMaterial",
-      "description": "Extracted text from uploaded PDF, PPTX, DOCX, image OCR, pasted text, seed, or built-in lesson.",
+      "description": "Extracted text from uploaded PDF, PPTX, DOCX, TXT/MD/CSV, image OCR, pasted text, seed, or built-in lesson.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -66,6 +66,7 @@
         "course": { "type": "string", "enum": ["Physics 1", "Physics 2", "Physics 3"] },
         "sourceType": { "type": "string", "enum": ["pdf", "pptx", "docx", "image", "text", "seed", "lesson"] },
         "extractedText": { "type": "string", "minLength": 1, "maxLength": 100000 },
+        "previewImageUrl": { "type": "string", "maxLength": 120000, "pattern": "^(|data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

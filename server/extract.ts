@@ -4,17 +4,32 @@ import mammoth from 'mammoth';
 import { PDFParse } from 'pdf-parse';
 import { ocrPhysicsImage, redactPotentialPii } from './gemini.ts';
 
-const ALLOWED_EXTENSIONS = new Set(['.pdf', '.pptx', '.docx', '.png', '.jpg', '.jpeg', '.webp']);
+const ALLOWED_EXTENSIONS = new Set([
+  '.pdf',
+  '.pptx',
+  '.docx',
+  '.txt',
+  '.md',
+  '.csv',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+]);
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain',
+  'text/markdown',
+  'text/csv',
+  'application/csv',
   'image/png',
   'image/jpeg',
   'image/webp',
 ]);
 
-export type ExtractedSourceType = 'pdf' | 'pptx' | 'docx' | 'image';
+export type ExtractedSourceType = 'pdf' | 'pptx' | 'docx' | 'image' | 'text';
 
 function decodeXmlEntities(str: string): string {
   return str
@@ -95,31 +110,46 @@ export async function extractUploadedDocument(file: {
   }
 
   const ext = path.extname(file.originalname || '').toLowerCase();
-  if (!ALLOWED_EXTENSIONS.has(ext) && !ALLOWED_MIME_TYPES.has(file.mimetype)) {
-    throw new Error('Unsupported file type. Upload PDF, PPTX, DOCX, PNG, JPG, or WEBP.');
+  const mime = (file.mimetype || '').toLowerCase().split(';')[0].trim();
+  if (!ALLOWED_EXTENSIONS.has(ext) && !ALLOWED_MIME_TYPES.has(mime)) {
+    throw new Error('Unsupported file type. Upload PDF, PPTX, DOCX, TXT, MD, CSV, PNG, JPG, or WEBP.');
   }
 
   let rawText = '';
   let sourceType: ExtractedSourceType = 'pdf';
 
-  if (ext === '.pdf' || file.mimetype === 'application/pdf') {
+  if (ext === '.pdf' || mime === 'application/pdf') {
     sourceType = 'pdf';
     rawText = await extractPdfText(file.buffer);
   } else if (
     ext === '.pptx' ||
-    file.mimetype === 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
   ) {
     sourceType = 'pptx';
     rawText = await extractPptxText(file.buffer);
   } else if (
     ext === '.docx' ||
-    file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   ) {
     sourceType = 'docx';
     rawText = await extractDocxText(file.buffer);
-  } else if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext) || file.mimetype.startsWith('image/')) {
+  } else if (
+    ext === '.txt' ||
+    ext === '.md' ||
+    ext === '.csv' ||
+    mime === 'text/plain' ||
+    mime === 'text/markdown' ||
+    mime === 'text/csv' ||
+    mime === 'application/csv'
+  ) {
+    sourceType = 'text';
+    rawText = file.buffer.toString('utf8').replace(/^\uFEFF/, '').trim();
+    if (!rawText) {
+      throw new Error('This text document is empty.');
+    }
+  } else if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext) || mime.startsWith('image/')) {
     sourceType = 'image';
-    const safeMime = file.mimetype.startsWith('image/') ? file.mimetype : 'image/png';
+    const safeMime = mime.startsWith('image/') ? mime : 'image/png';
     rawText = await ocrPhysicsImage(file.buffer, safeMime);
   } else {
     throw new Error('Unsupported file format.');

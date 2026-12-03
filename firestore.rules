@@ -101,15 +101,25 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMaterialPreviewUrl(url) {
+      return url is string
+        && url.size() <= 120000
+        && (
+          url == ''
+          || url.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
     function isValidStudyMaterial(data) {
       return data.keys().hasAll(['id', 'userId', 'title', 'course', 'sourceType', 'extractedText', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'title', 'course', 'sourceType', 'extractedText', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'course', 'sourceType', 'extractedText', 'previewImageUrl', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.userId is string && data.userId == request.auth.uid && isValidId(data.userId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && isValidCourse(data.course)
         && data.sourceType is string && data.sourceType in ['pdf', 'pptx', 'docx', 'image', 'text', 'seed', 'lesson']
         && data.extractedText is string && data.extractedText.size() >= 1 && data.extractedText.size() <= 100000
+        && (!('previewImageUrl' in data) || isValidMaterialPreviewUrl(data.previewImageUrl))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -125,7 +135,7 @@ service cloud.firestore {
         && isValidCourse(data.course)
         && data.reviewerSummary is string && data.reviewerSummary.size() >= 1 && data.reviewerSummary.size() <= 30000
         && data.flashcards is list && data.flashcards.size() <= 30 && (data.flashcards.size() == 0 || data.flashcards[0] is map)
-        && data.quizQuestions is list && data.quizQuestions.size() <= 20 && (data.quizQuestions.size() == 0 || data.quizQuestions[0] is map)
+        && data.quizQuestions is list && data.quizQuestions.size() <= 30 && (data.quizQuestions.size() == 0 || data.quizQuestions[0] is map)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -218,9 +228,10 @@ service cloud.firestore {
     }
 
     // Public Global Leadership Board (nickname + avatarUrl + XP only, zero PII; requires explicit opt-in)
+    // Every document in /leaderboard enforces joined == true on create and update.
     match /leaderboard/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || (hasJoinedLeaderboard() && resource.data.joined == true));
-      allow list: if hasJoinedLeaderboard() && resource.data.joined == true;
+      allow list: if hasJoinedLeaderboard() && (resource.data.xp >= 0 || resource.data.weeklyXp >= 0);
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidLeaderboardEntry(incoming())

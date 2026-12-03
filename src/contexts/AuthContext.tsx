@@ -35,6 +35,7 @@ import {
 } from '../lib/firebase';
 import { triggerIosAuthTransition, triggerIosIsland } from '../lib/iosEffects';
 import { playUiSound } from '../lib/sound';
+import { invalidateLeaderboardCache } from '../lib/studyService';
 import type { ChecklistKey, PhysicsCourse, UserProfile } from '../types';
 import { useTheme } from './ThemeContext';
 
@@ -64,7 +65,12 @@ interface AuthContextValue {
   updateUserProfile: (updates: Partial<UserProfile>) => Promise<void>;
   awardXp: (
     deltaXp: number,
-    extraCounters?: { studySeconds?: number; cardsReviewed?: number; aiQuestions?: number }
+    extraCounters?: {
+      studySeconds?: number;
+      cardsReviewed?: number;
+      aiQuestions?: number;
+      lessonsCompleted?: string[];
+    }
   ) => Promise<void>;
   toggleLessonCompleted: (lessonId: string, done?: boolean) => Promise<void>;
   markCourseVisited: (course: PhysicsCourse) => Promise<void>;
@@ -189,6 +195,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signingOutRef = useRef(false);
   const deletingAccountRef = useRef(false);
   const profileUnsubRef = useRef<(() => void) | null>(null);
+  const ensureInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
+  const syncedLbUidsRef = useRef<Set<string>>(new Set());
 
   const clearAuthError = () => setAuthError(null);
   const clearAccountDeletedNotice = () => setAccountDeletedNotice(null);
@@ -198,8 +206,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     options?: { username?: string; email?: string; course?: PhysicsCourse }
   ) => {
     if (deletingAccountRef.current) return;
-    const userRef = doc(db, 'users', firebaseUser.uid);
-    const lbRef = doc(db, 'leaderboard', firebaseUser.uid);
+    const existingTask = ensureInFlightRef.current.get(firebaseUser.uid);
+    if (existingTask && !options) {
+      return existingTask;
+    }
+
+    const run = async () => {
+      if (deletingAccountRef.current) return;
+      const userRef = doc(db, 'users', firebaseUser.uid);
+      const lbRef = doc(db, 'leaderboard', firebaseUser.uid);
 
     let snap;
     try {
@@ -284,10 +299,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           await deleteDoc(lbRef).catch(() => undefined);
         }
       } else if (existingData.leaderboardJoined === false) {
-        // Ensure unjoined users never keep an orphaned entry in /leaderboard
-        await deleteDoc(lbRef).catch(() => undefined);
-      } else if (existingData.leaderboardJoined === true) {
-        // Ensure joined users carry explicit joined: true on their public leaderboard doc
+        // Ensure unjoined users never keep an orphaned entry in /leaderboard (checked once per session)
+        if (!syncedLbUidsRef.current.has(firebaseUser.uid)) {
+          syncedLbUidsRef.current.add(firebaseUser.uid);
+          await deleteDoc(lbRef).catch(() => undefined);
+        }
+      } else if (existingData.leaderboardJoined === true && !syncedLbUidsRef.current.has(firebaseUser.uid)) {
+        // Ensure joined users carry explicit joined: true on their public leaderboard doc (checked once per session)
+        syncedLbUidsRef.current.add(firebaseUser.uid);
         const lbSnap = await getDoc(lbRef).catch(() => null);
         if (!lbSnap || !lbSnap.exists() || lbSnap.data()?.joined !== true) {
           const currentWeek = getCurrentWeekKey();
@@ -313,6 +332,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
     }
+    };
+
+    const task = run().finally(() => {
+      if (ensureInFlightRef.current.get(firebaseUser.uid) === task) {
+        ensureInFlightRef.current.delete(firebaseUser.uid);
+      }
+    });
+    ensureInFlightRef.current.set(firebaseUser.uid, task);
+    return task;
   };
 
   useEffect(() => {
@@ -536,6 +564,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await new Promise<void>((resolve) => {
         window.setTimeout(resolve, 460);
       });
+      if (user?.uid) {
+        syncedLbUidsRef.current.delete(user.uid);
+      }
       await signOut(auth);
     } finally {
       signingOutRef.current = false;
@@ -644,6 +675,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       await batch.commit();
+      if (shouldSyncLb || sanitized.leaderboardJoined === false) {
+        invalidateLeaderboardCache();
+      }
       if (typeof sanitized.nickname === 'string' && sanitized.nickname !== profile.nickname) {
         await updateProfile(user, { displayName: sanitized.nickname }).catch(() => undefined);
         playUiSound('success', true);
@@ -667,7 +701,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const awardXp = async (
     deltaXp: number,
-    extraCounters?: { studySeconds?: number; cardsReviewed?: number; aiQuestions?: number }
+    extraCounters?: {
+      studySeconds?: number;
+      cardsReviewed?: number;
+      aiQuestions?: number;
+      lessonsCompleted?: string[];
+    }
   ) => {
     if (!user || !profile) return;
     const addedXp = Math.max(0, Math.round(deltaXp));
@@ -710,6 +749,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (extraCounters?.aiQuestions) {
       updates.aiQuestionsAsked = (profile.aiQuestionsAsked || 0) + extraCounters.aiQuestions;
     }
+    if (extraCounters?.lessonsCompleted) {
+      updates.lessonsCompleted = extraCounters.lessonsCompleted;
+    }
 
     await updateUserProfile(updates);
   };
@@ -727,8 +769,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       : current.filter((id) => id !== lessonId);
 
     if (shouldBeDone) {
-      await updateUserProfile({ lessonsCompleted: nextList });
-      await awardXp(15, { studySeconds: 180 });
+      await awardXp(15, { studySeconds: 180, lessonsCompleted: nextList });
       triggerIosIsland({
         title: 'Lesson Completed',
         subtitle: '+15 XP earned',
@@ -810,6 +851,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       await batch.commit();
+      syncedLbUidsRef.current.add(user.uid);
+      invalidateLeaderboardCache();
       await updateProfile(user, { displayName: cleanName }).catch(() => undefined);
       playUiSound('celebrate', true);
       triggerIosIsland({
@@ -836,6 +879,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       await batch.commit();
+      syncedLbUidsRef.current.add(user.uid);
+      invalidateLeaderboardCache();
       playUiSound('toggle', true);
       triggerIosIsland({
         title: 'Left Leaderboard',
@@ -916,6 +961,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       finalBatch.delete(doc(db, 'leaderboard', uid));
       finalBatch.delete(doc(db, 'users', uid));
       await finalBatch.commit();
+      syncedLbUidsRef.current.delete(uid);
+      invalidateLeaderboardCache();
       clearUserLocalStorage(uid);
 
       // 4. Delete Firebase Auth user directly (no Google popup) and sign out cleanly

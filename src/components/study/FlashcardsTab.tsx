@@ -5,6 +5,9 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  FileText,
+  FileUp,
+  Image as ImageIcon,
   Layers,
   Pencil,
   Plus,
@@ -17,7 +20,13 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { NATURAL_VOICE_OPTIONS, useSpeech } from '../../hooks/useSpeech';
-import type { NaturalVoiceName } from '../../lib/api';
+import {
+  extractDocumentApi,
+  generateStudySetApi,
+  type NaturalVoiceName,
+} from '../../lib/api';
+import { createMaterialImagePreview, isImageFile } from '../../lib/imagePreview';
+import { triggerIosIsland } from '../../lib/iosEffects';
 import { playUiSound } from '../../lib/sound';
 import {
   computeNextSM2Review,
@@ -25,11 +34,20 @@ import {
   formatSM2IntervalLabel,
   isStrugglingCard,
   renameStudySet,
+  saveStudyMaterial,
   saveStudySession,
+  saveStudySet,
   sortFlashcardsBySM2Priority,
   updateStudySetFlashcards,
 } from '../../lib/studyService';
-import type { FlashcardItem, SM2Rating, StudySet } from '../../types';
+import type {
+  FlashcardItem,
+  MaterialSourceType,
+  PhysicsCourse,
+  SM2Rating,
+  StudyMaterial,
+  StudySet,
+} from '../../types';
 import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -38,11 +56,16 @@ import { MathText } from '../ui/MathText';
 
 interface FlashcardsTabProps {
   studySets: StudySet[];
+  materials?: StudyMaterial[];
   selectedSetId: string | null;
   onSelectSet: (id: string) => void;
   onGoToMaterials: () => void;
   onStartQuiz: (setId: string) => void;
 }
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+type CardCountOption = 15 | 20 | 25 | 30;
+type BuilderSourceMode = 'saved' | 'file' | 'text';
 
 interface CrossDeckCard {
   key: string;
@@ -146,12 +169,13 @@ function getCardDifficultyBadge(card: FlashcardItem): {
 
 export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
   studySets,
+  materials = [],
   selectedSetId,
   onSelectSet,
   onGoToMaterials,
   onStartQuiz,
 }) => {
-  const { user, awardXp, toggleChecklistItem } = useAuth();
+  const { user, profile, awardXp, toggleChecklistItem } = useAuth();
   const {
     supported: ttsSupported,
     speaking,
@@ -198,7 +222,188 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
   const [cardFrontDraft, setCardFrontDraft] = useState('');
   const [cardBackDraft, setCardBackDraft] = useState('');
 
+  // Full Flashcard Set Generator state
+  const [builderOpen, setBuilderOpen] = useState(studySets.length === 0);
+  const [sourceMode, setSourceMode] = useState<BuilderSourceMode>(
+    materials.length > 0 ? 'saved' : 'file'
+  );
+  const [selectedMaterialId, setSelectedMaterialId] = useState<string>(materials[0]?.id || '');
+  const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadCourse, setUploadCourse] = useState<PhysicsCourse>(profile?.course || 'Physics 1');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [localImagePreviewUrl, setLocalImagePreviewUrl] = useState<string | null>(null);
+  const [pastedText, setPastedText] = useState('');
+  const [cardCount, setCardCount] = useState<CardCountOption>(25);
+  const [generatingDeck, setGeneratingDeck] = useState(false);
+  const [builderStatus, setBuilderStatus] = useState<string | null>(null);
+  const [builderError, setBuilderError] = useState<string | null>(null);
+  const [showSourceImage, setShowSourceImage] = useState(false);
+  const builderFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (materials.length > 0 && !materials.some((m) => m.id === selectedMaterialId)) {
+      setSelectedMaterialId(materials[0].id);
+    }
+  }, [materials, selectedMaterialId]);
+
+  useEffect(() => {
+    if (!selectedFile || !isImageFile(selectedFile)) {
+      setLocalImagePreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(selectedFile);
+    setLocalImagePreviewUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedFile]);
+
   const activeSet = studySets.find((s) => s.id === selectedSetId) || studySets[0] || null;
+  const activeSourceMaterial = activeSet
+    ? materials.find((m) => m.id === activeSet.materialId) || null
+    : null;
+
+  useEffect(() => {
+    setShowSourceImage(false);
+  }, [activeSet?.id]);
+
+  const handleBuilderFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setBuilderError(null);
+    const file = e.target.files?.[0] || null;
+    if (!file) {
+      setSelectedFile(null);
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      setBuilderError('File exceeds the 10 MB size limit. Please choose a smaller file.');
+      setSelectedFile(null);
+      return;
+    }
+    setSelectedFile(file);
+    if (!uploadTitle.trim()) {
+      setUploadTitle(file.name.replace(/\.[^.]+$/, '').slice(0, 120));
+    }
+  };
+
+  const handleGenerateFullFlashcards = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setBuilderError(null);
+    setBuilderStatus(null);
+    setGeneratingDeck(true);
+
+    try {
+      let targetMaterialId = '';
+      let targetTitle = '';
+      let targetCourse: PhysicsCourse = uploadCourse;
+      let targetText = '';
+
+      if (sourceMode === 'saved') {
+        const chosen = materials.find((m) => m.id === selectedMaterialId) || materials[0];
+        if (!chosen) {
+          setBuilderError('No saved material selected. Upload a file or paste text instead.');
+          setGeneratingDeck(false);
+          return;
+        }
+        targetMaterialId = chosen.id;
+        targetTitle = chosen.title;
+        targetCourse = chosen.course;
+        targetText = chosen.extractedText;
+      } else {
+        const cleanTitle = uploadTitle.trim();
+        if (!cleanTitle) {
+          setBuilderError('Please enter a title for your document or flashcard deck.');
+          setGeneratingDeck(false);
+          return;
+        }
+
+        let sourceType: MaterialSourceType = 'text';
+        let previewImageUrl: string | undefined;
+        if (sourceMode === 'file') {
+          if (!selectedFile) {
+            setBuilderError('Please select a photo, PDF, DOCX, PPTX, TXT, MD, or CSV file.');
+            setGeneratingDeck(false);
+            return;
+          }
+          setBuilderStatus(`Reading content from "${selectedFile.name}"...`);
+          const [extracted, preview] = await Promise.all([
+            extractDocumentApi(selectedFile),
+            isImageFile(selectedFile)
+              ? createMaterialImagePreview(selectedFile)
+              : Promise.resolve(undefined),
+          ]);
+          targetText = extracted.extractedText;
+          sourceType = extracted.sourceType;
+          previewImageUrl = preview;
+        } else {
+          if (pastedText.trim().length < 20) {
+            setBuilderError('Please paste at least 20 characters of text or notes.');
+            setGeneratingDeck(false);
+            return;
+          }
+          targetText = pastedText.trim();
+          sourceType = 'text';
+        }
+
+        setBuilderStatus('Saving material to your library...');
+        targetMaterialId = await saveStudyMaterial({
+          userId: user.uid,
+          title: cleanTitle,
+          course: uploadCourse,
+          sourceType,
+          extractedText: targetText,
+          previewImageUrl,
+        });
+        targetTitle = cleanTitle;
+        targetCourse = uploadCourse;
+        void toggleChecklistItem('upload_material', true).catch(() => undefined);
+      }
+
+      setBuilderStatus(
+        `Creating ${cardCount}-card Full Flashcard Set covering "${targetTitle}"...`
+      );
+      const generated = await generateStudySetApi({
+        title: targetTitle,
+        course: targetCourse,
+        extractedText: targetText,
+        focus: 'full_flashcards',
+        cardCount,
+      });
+
+      const newSetId = await saveStudySet({
+        userId: user.uid,
+        materialId: targetMaterialId,
+        title: `${targetTitle} · Full Flashcards`,
+        course: targetCourse,
+        reviewerSummary: generated.reviewerSummary,
+        flashcards: generated.flashcards,
+        quizQuestions: generated.quizQuestions,
+      });
+
+      void toggleChecklistItem('generate_flashcards', true).catch(() => undefined);
+      setUploadTitle('');
+      setPastedText('');
+      setSelectedFile(null);
+      if (builderFileInputRef.current) builderFileInputRef.current.value = '';
+      setBuilderStatus(null);
+      setBuilderOpen(false);
+      setReviewAllDueMode(false);
+      setViewMode('flashcards');
+      onSelectSet(newSetId);
+      triggerIosIsland({
+        title: 'Full Flashcard Set Ready',
+        subtitle: `${generated.flashcards.length} cards created`,
+        tone: 'emerald',
+      });
+    } catch (err) {
+      setBuilderStatus(null);
+      setBuilderError(
+        err instanceof Error ? err.message : 'Could not create full flashcard set from this document.'
+      );
+    } finally {
+      setGeneratingDeck(false);
+    }
+  };
 
   const endOfTodayMs = useMemo(() => {
     const d = new Date();
@@ -323,19 +528,231 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
     });
   }, [candidatePool, studySets]);
 
+  const renderFullFlashcardsBuilder = () => (
+    <Card className="space-y-5 border-blue-200/80 dark:border-blue-800/60">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <Sparkles className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
+              Full Document Flashcard Generator
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400">
+              Creates a complete active-recall flashcard deck covering every concept, formula, and unit in your uploaded image, PDF, DOCX, PPTX, TXT, or pasted notes.
+            </p>
+          </div>
+        </div>
+
+        <div className="w-full sm:w-52 shrink-0">
+          <Select
+            label="Deck Size"
+            value={String(cardCount)}
+            onChange={(e) => setCardCount(Number(e.target.value) as CardCountOption)}
+          >
+            <option value="15">15 Cards (Standard)</option>
+            <option value="20">20 Cards (Expanded)</option>
+            <option value="25">25 Cards (Full Set)</option>
+            <option value="30">30 Cards (Comprehensive)</option>
+          </Select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-stone-100 dark:bg-neutral-800 w-full sm:max-w-md">
+        <button
+          type="button"
+          onClick={() => setSourceMode('saved')}
+          className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            sourceMode === 'saved'
+              ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
+              : 'text-slate-600 dark:text-neutral-400'
+          }`}
+        >
+          Uploaded ({materials.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSourceMode('file')}
+          className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            sourceMode === 'file'
+              ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
+              : 'text-slate-600 dark:text-neutral-400'
+          }`}
+        >
+          Upload Image / Doc
+        </button>
+        <button
+          type="button"
+          onClick={() => setSourceMode('text')}
+          className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            sourceMode === 'text'
+              ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
+              : 'text-slate-600 dark:text-neutral-400'
+          }`}
+        >
+          Paste Text
+        </button>
+      </div>
+
+      {builderError && (
+        <AlertBanner tone="error" title="Flashcard Generator Notice">
+          {builderError}
+        </AlertBanner>
+      )}
+      {builderStatus && (
+        <AlertBanner tone="info" title="Building Full Flashcards">
+          {builderStatus}
+        </AlertBanner>
+      )}
+
+      <form onSubmit={handleGenerateFullFlashcards} className="space-y-4">
+        {sourceMode === 'saved' ? (
+          materials.length === 0 ? (
+            <div className="rounded-xl bg-[#FAF9F6] dark:bg-neutral-950 border border-stone-200 dark:border-neutral-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-sm text-slate-600 dark:text-neutral-400">
+                No saved documents yet. Switch to &ldquo;Upload Image / Doc&rdquo; or &ldquo;Paste Text&rdquo; above, or load sample notes in Materials.
+              </p>
+              <Button type="button" variant="outline" size="sm" onClick={onGoToMaterials}>
+                Open Materials
+              </Button>
+            </div>
+          ) : (
+            <Select
+              label="Choose Uploaded Image / PDF / Document / Notes"
+              value={selectedMaterialId}
+              onChange={(e) => setSelectedMaterialId(e.target.value)}
+            >
+              {materials.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.title} ({m.sourceType.toUpperCase()} · {m.course})
+                </option>
+              ))}
+            </Select>
+          )
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="sm:col-span-2">
+                <Input
+                  label="Flashcard Deck / Material Title"
+                  placeholder="e.g., Electrostatics Lecture Notes"
+                  value={uploadTitle}
+                  onChange={(e) => setUploadTitle(e.target.value)}
+                  maxLength={160}
+                  required
+                />
+              </div>
+              <Select
+                label="Course Tag"
+                value={uploadCourse}
+                onChange={(e) => setUploadCourse(e.target.value as PhysicsCourse)}
+              >
+                <option value="Physics 1">Physics 1</option>
+                <option value="Physics 2">Physics 2</option>
+                <option value="Physics 3">Physics 3</option>
+              </Select>
+            </div>
+
+            {sourceMode === 'file' ? (
+              <div className="space-y-3">
+                <label
+                  htmlFor="flashcards-builder-file"
+                  className="block text-sm font-medium text-slate-800 dark:text-neutral-200"
+                >
+                  Upload Photo / Image (.png, .jpg, .webp) or Document (.pdf, .docx, .pptx, .txt, .md, .csv)
+                </label>
+                <input
+                  ref={builderFileInputRef}
+                  id="flashcards-builder-file"
+                  type="file"
+                  accept=".pdf,.pptx,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp"
+                  onChange={handleBuilderFileChange}
+                  className="block w-full max-w-full rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs sm:text-sm text-slate-700 dark:text-neutral-300 file:mr-3 sm:file:mr-4 file:py-2.5 file:px-3 sm:file:px-4 file:rounded-l-xl file:border-0 file:text-xs sm:file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-800 dark:file:bg-blue-950 dark:file:text-blue-300 hover:file:bg-blue-100 cursor-pointer overflow-hidden text-ellipsis"
+                />
+                {localImagePreviewUrl && selectedFile ? (
+                  <div className="rounded-xl border border-stone-200 dark:border-neutral-800 bg-[#FAF9F6] dark:bg-neutral-950 p-3 space-y-2">
+                    <img
+                      src={localImagePreviewUrl}
+                      alt={selectedFile.name}
+                      className="max-h-56 w-auto max-w-full rounded-lg object-contain mx-auto"
+                    />
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-neutral-400">
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        <ImageIcon className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                        {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedFile(null);
+                          if (builderFileInputRef.current) builderFileInputRef.current.value = '';
+                        }}
+                        className="inline-flex items-center gap-1 font-semibold text-red-600 dark:text-red-400 cursor-pointer shrink-0"
+                      >
+                        <X className="h-3.5 w-3.5" /> Remove
+                      </button>
+                    </div>
+                  </div>
+                ) : selectedFile ? (
+                  <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
+                    Ready: {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <Textarea
+                label="Paste Text / Notes / Reading Passage"
+                placeholder="Paste your lecture notes, reviewer text, or study guide here..."
+                value={pastedText}
+                onChange={(e) => setPastedText(e.target.value)}
+                rows={5}
+              />
+            )}
+          </>
+        )}
+
+        {(sourceMode !== 'saved' || materials.length > 0) && (
+          <Button
+            type="submit"
+            loading={generatingDeck}
+            icon={
+              sourceMode === 'file' ? (
+                <FileUp className="h-4 w-4" />
+              ) : sourceMode === 'text' ? (
+                <FileText className="h-4 w-4" />
+              ) : (
+                <Sparkles className="h-4 w-4" />
+              )
+            }
+          >
+            {generatingDeck
+              ? `Generating ${cardCount}-Card Deck...`
+              : `Generate ${cardCount}-Card Full Flashcard Set`}
+          </Button>
+        )}
+      </form>
+    </Card>
+  );
+
   if (!activeSet) {
     return (
-      <Card className="text-center py-10 space-y-4">
-        <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
-          No Saved Study Sets yet
-        </h2>
-        <p className="text-base text-slate-600 dark:text-neutral-400 max-w-md mx-auto">
-          Open any built-in lesson or upload a Physics material first to create flashcards and quizzes.
-        </p>
-        <div>
-          <Button onClick={onGoToMaterials}>Go to Materials</Button>
-        </div>
-      </Card>
+      <div className="space-y-6">
+        <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
+              Create a Full Flashcard Set
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-neutral-400">
+              Upload a photo of your notes, PDF, DOCX, PPTX, or paste text below to generate a complete 15–30 card SM-2 deck.
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={onGoToMaterials}>
+            Go to Materials
+          </Button>
+        </Card>
+        {renderFullFlashcardsBuilder()}
+      </div>
     );
   }
 
@@ -720,9 +1137,56 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
             <Button variant="outline" size="sm" onClick={() => onStartQuiz(activeSet.id)}>
               Take Quiz ({activeSet.quizQuestions.length})
             </Button>
+            {activeSourceMaterial?.previewImageUrl && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                icon={<ImageIcon className="h-4 w-4" />}
+                onClick={() => setShowSourceImage((v) => !v)}
+              >
+                {showSourceImage ? 'Hide Image' : 'Source Image'}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant={builderOpen ? 'outline' : 'primary'}
+              size="sm"
+              icon={<Plus className="h-4 w-4" />}
+              onClick={() => setBuilderOpen((v) => !v)}
+            >
+              {builderOpen ? 'Hide Generator' : 'New Full Flashcards'}
+            </Button>
           </div>
         </div>
       </Card>
+
+      {builderOpen && renderFullFlashcardsBuilder()}
+
+      {showSourceImage && activeSourceMaterial?.previewImageUrl && (
+        <Card className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-bold text-slate-900 dark:text-neutral-100">
+              Source Image · {activeSourceMaterial.title}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowSourceImage(false)}
+              aria-label="Close source image preview"
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-stone-100 dark:hover:bg-neutral-800 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="rounded-xl border border-stone-200 dark:border-neutral-800 bg-[#FAF9F6] dark:bg-neutral-950 p-3">
+            <img
+              src={activeSourceMaterial.previewImageUrl}
+              alt={activeSourceMaterial.title}
+              className="max-h-96 w-auto max-w-full rounded-lg object-contain mx-auto"
+            />
+          </div>
+        </Card>
+      )}
 
       {feedback && (
         <AlertBanner tone="success" title="SM-2 Study Queue Updated">

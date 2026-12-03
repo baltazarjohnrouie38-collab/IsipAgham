@@ -146,6 +146,13 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
     const idx = sortedLeaderboard.findIndex((item) => item.uid === user.uid);
     return idx >= 0 ? idx + 1 : -1;
   }, [sortedLeaderboard, user?.uid]);
+  const mySelfOutsideTop = isLeaderboardJoined && Boolean(profile) && myRank === -1;
+  const myDisplayXp =
+    periodMode === 'weekly'
+      ? profile?.weekKey === currentWeekKey
+        ? profile?.weeklyXp || 0
+        : 0
+      : profile?.xp || 0;
 
   const handleLeaveBoard = async () => {
     setLeavingBoard(true);
@@ -359,7 +366,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                {myRank > 0 ? `Joined · Rank #${myRank}` : 'Joined · Active'}
+                {myRank > 0 ? `Joined · Rank #${myRank}` : 'Joined · Top 50+'}
               </span>
               {confirmingLeave ? (
                 <div className="flex items-center gap-1.5">
@@ -446,7 +453,7 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
                       Opt-in only · Usernames &amp; XP only (RA 10173 compliant)
                     </p>
                     <p className="text-lg font-bold text-slate-900 dark:text-neutral-100 tabular-nums">
-                      {sortedLeaderboard.length} active learner{sortedLeaderboard.length === 1 ? '' : 's'} worldwide
+                      Top {sortedLeaderboard.length} active learner{sortedLeaderboard.length === 1 ? '' : 's'}
                     </p>
                   </div>
                 </div>
@@ -544,6 +551,35 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
                       </div>
                     );
                   })}
+                  {mySelfOutsideTop && !searchTerm.trim() && (
+                    <div className="pt-3 mt-1">
+                      <div className="py-3 px-2.5 sm:px-3 rounded-xl flex items-center justify-between gap-3 bg-blue-50/70 dark:bg-blue-950/35">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="w-8 h-8 inline-flex items-center justify-center text-xs font-bold text-blue-700 dark:text-blue-400 tabular-nums shrink-0">
+                            50+
+                          </span>
+                          <UserAvatar
+                            name={displayName}
+                            avatarUrl={profile?.avatarUrl}
+                            size="sm"
+                            tone="primary"
+                          />
+                          <div className="min-w-0">
+                            <span className="text-sm font-bold text-slate-900 dark:text-neutral-100 truncate block">
+                              {displayName}
+                              <span className="ml-2 text-xs font-semibold text-blue-700 dark:text-blue-400">
+                                (You)
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+
+                        <span className="px-3.5 py-1.5 rounded-full bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 text-xs font-bold tabular-nums shrink-0">
+                          {myDisplayXp.toLocaleString()} XP
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </>

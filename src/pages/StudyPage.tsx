@@ -129,9 +129,9 @@ export const StudyPage: React.FC = () => {
         {activeTab === 'materials' && (
           <MaterialsTab
             materials={materials}
-            onGeneratedSet={(setId) => {
+            onGeneratedSet={(setId, targetTab) => {
               setSelectedSetId(setId);
-              switchTab('flashcards');
+              switchTab(targetTab === 'quiz' ? 'quiz' : 'flashcards');
             }}
           />
         )}
@@ -139,6 +139,7 @@ export const StudyPage: React.FC = () => {
         {activeTab === 'flashcards' && (
           <FlashcardsTab
             studySets={studySets}
+            materials={materials}
             selectedSetId={selectedSetId}
             onSelectSet={setSelectedSetId}
             onGoToMaterials={() => switchTab('materials')}
@@ -152,6 +153,7 @@ export const StudyPage: React.FC = () => {
         {activeTab === 'quiz' && (
           <QuizTab
             studySets={studySets}
+            materials={materials}
             selectedSetId={selectedSetId}
             onSelectSet={setSelectedSetId}
             onGoToMaterials={() => switchTab('materials')}
