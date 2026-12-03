@@ -225,15 +225,15 @@ export const AuthPage: React.FC = () => {
                 className="h-11 w-11 rounded-[14px] object-contain shrink-0 block drop-shadow-xs"
                 referrerPolicy="no-referrer"
               />
-              <span className="font-display text-2xl font-extrabold tracking-tight leading-none text-slate-950 dark:text-white inline-block translate-y-[0.5px]">
+              <h1 className="font-display text-2xl font-extrabold tracking-tight leading-none text-slate-950 dark:text-white inline-block translate-y-[0.5px]">
                 IsipAgham
-              </span>
+              </h1>
             </div>
 
             <div className="space-y-1">
-              <h1 className="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-950 dark:text-white">
+              <p className="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-950 dark:text-white">
                 Let&apos;s get started!
-              </h1>
+              </p>
               <p className="text-sm text-slate-600 dark:text-slate-300/80">
                 Free Grade 12 Physics 1–3 lessons, 3D labs &amp; flashcards
               </p>

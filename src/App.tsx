@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ArrowLeft, Moon, Sigma, Sun } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
@@ -235,13 +235,88 @@ const AppRoutes: React.FC = () => {
   );
 };
 
+const ROUTE_TITLES: Record<string, string> = {
+  '/': 'IsipAgham – Grade 12 Physics Study Companion',
+  '/lessons': 'Physics 1–3 Lessons – IsipAgham',
+  '/formulas': 'Physics Formula Sheet – IsipAgham',
+  '/study': 'Study Hub & Flashcards – IsipAgham',
+  '/visualizer': '3D Physics Visualizer – IsipAgham',
+  '/ai': 'AI Physics Tutor – IsipAgham',
+  '/profile': 'Profile & Settings – IsipAgham',
+  '/checklist': 'Study Checklist – IsipAgham',
+  '/notifications': 'Notifications – IsipAgham',
+};
+
+function upsertMetaTag(attr: 'name' | 'property', key: string, content: string) {
+  let el = document.head.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
+  if (!el) {
+    el = document.createElement('meta');
+    el.setAttribute(attr, key);
+    document.head.appendChild(el);
+  }
+  el.setAttribute('content', content);
+}
+
+const RouteSeoSync: React.FC = () => {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const matchedTitle =
+      ROUTE_TITLES[pathname] ||
+      (pathname.startsWith('/lessons/')
+        ? 'Physics Lesson – IsipAgham'
+        : 'IsipAgham – Grade 12 Physics Study Companion');
+    document.title = matchedTitle;
+
+    const origin = window.location.origin;
+    const canonicalUrl = `${origin}${pathname}`;
+    const basePath = import.meta.env.BASE_URL || '/';
+    const cleanBase = basePath.endsWith('/') ? basePath : `${basePath}/`;
+    const imageUrl = `${origin}${cleanBase}isipagham-icon-512.png`;
+
+    let canonical = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute('href', canonicalUrl);
+
+    upsertMetaTag('property', 'og:title', matchedTitle);
+    upsertMetaTag('property', 'og:url', canonicalUrl);
+    upsertMetaTag('property', 'og:image', imageUrl);
+    upsertMetaTag('name', 'twitter:title', matchedTitle);
+    upsertMetaTag('name', 'twitter:image', imageUrl);
+
+    const ldScript = document.getElementById('isipagham-ld-json');
+    if (ldScript && ldScript.textContent) {
+      try {
+        const parsed = JSON.parse(ldScript.textContent) as {
+          '@context'?: string;
+          '@graph'?: Array<Record<string, unknown>>;
+        };
+        if (Array.isArray(parsed['@graph'])) {
+          parsed['@graph'] = parsed['@graph'].map((node) => ({
+            ...node,
+            url: `${origin}${cleanBase}`,
+            image: imageUrl,
+          }));
+          ldScript.textContent = JSON.stringify(parsed);
+        }
+      } catch {
+        // ignore JSON-LD parse issues
+      }
+    }
+  }, [pathname]);
+
+  return null;
+};
+
 export default function App() {
   useGlobalClickSound();
   useIosInteractiveEffects();
 
   useEffect(() => {
-    document.title = 'IsipAgham';
-
     // Warm all route chunks shortly after mount so clicking any nav icon is instant
     if (typeof navigator !== 'undefined' && navigator.onLine) {
       const timer = window.setTimeout(() => {
@@ -260,6 +335,7 @@ export default function App() {
           <IosAuthTransition />
           <IosDynamicIsland />
           <BrowserRouter basename={import.meta.env.BASE_URL}>
+            <RouteSeoSync />
             <AppRoutes />
           </BrowserRouter>
         </AuthProvider>

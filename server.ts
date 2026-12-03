@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import multer from 'multer';
@@ -84,6 +85,67 @@ function sendRouteError(
   const msg = err instanceof Error ? err.message : fallbackMessage;
   res.status(defaultStatus).json({ error: msg });
 }
+
+function resolveAppOrigin(req: express.Request): string {
+  const envUrl = (process.env.APP_URL || '').trim();
+  if (envUrl && envUrl !== 'MY_APP_URL' && /^https?:\/\//i.test(envUrl)) {
+    return envUrl.replace(/\/+$/, '');
+  }
+  const forwardedProto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
+  const proto = forwardedProto || req.protocol || 'https';
+  const host = req.get('host');
+  if (host) {
+    return `${proto}://${host}`.replace(/\/+$/, '');
+  }
+  return 'https://ais-pre-rzjpmgxjkh3rjmnla3osxu-1004261770154.asia-southeast1.run.app';
+}
+
+function injectSeoTags(html: string, origin: string, reqPath: string): string {
+  const safePath = reqPath.startsWith('/') ? reqPath : `/${reqPath}`;
+  const canonicalUrl = `${origin}${safePath === '/' ? '/' : safePath}`;
+  const imageUrl = `${origin}/isipagham-icon-512.png`;
+
+  const seoHeadInject = [
+    `<link rel="canonical" href="${canonicalUrl}" />`,
+    `<meta property="og:url" content="${canonicalUrl}" />`,
+  ].join('\n    ');
+
+  let updated = html.replace(
+    /content="(?:%BASE_URL%|\/)isipagham-icon-512\.png"/g,
+    `content="${imageUrl}"`
+  );
+  if (!updated.includes('rel="canonical"')) {
+    updated = updated.replace('</head>', `    ${seoHeadInject}\n  </head>`);
+  }
+  return updated;
+}
+
+app.get('/robots.txt', (req, res) => {
+  const origin = resolveAppOrigin(req);
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`);
+});
+
+app.get('/sitemap.xml', (req, res) => {
+  const origin = resolveAppOrigin(req);
+  const pages = [
+    { path: '/', changefreq: 'weekly', priority: '1.0' },
+    { path: '/lessons', changefreq: 'weekly', priority: '0.9' },
+    { path: '/formulas', changefreq: 'monthly', priority: '0.8' },
+    { path: '/visualizer', changefreq: 'monthly', priority: '0.8' },
+    { path: '/study', changefreq: 'weekly', priority: '0.8' },
+  ];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages
+    .map(
+      (p) =>
+        `  <url>\n    <loc>${origin}${p.path}</loc>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
+    )
+    .join('\n')}\n</urlset>\n`;
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(xml);
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
@@ -399,8 +461,14 @@ self.addEventListener('activate', (event) => {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
+    const indexHtmlPath = path.join(distDir, 'index.html');
+    const cachedIndexHtml = fs.existsSync(indexHtmlPath)
+      ? fs.readFileSync(indexHtmlPath, 'utf8')
+      : null;
+
     app.use(
       express.static(distDir, {
+        index: false,
         maxAge: '1y',
         immutable: true,
         setHeaders: (res, filePath) => {
@@ -410,9 +478,15 @@ self.addEventListener('activate', (event) => {
         },
       })
     );
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(path.join(distDir, 'index.html'));
+      if (cachedIndexHtml) {
+        const origin = resolveAppOrigin(req);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(injectSeoTags(cachedIndexHtml, origin, req.path));
+        return;
+      }
+      res.sendFile(indexHtmlPath);
     });
   }
 
