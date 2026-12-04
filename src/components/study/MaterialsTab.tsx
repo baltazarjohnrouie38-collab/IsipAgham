@@ -26,16 +26,18 @@ import type { MaterialSourceType, PhysicsCourse, StudyMaterial } from '../../typ
 import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EquationKeyboard } from '../ui/EquationKeyboard';
 import { Input, Select, Textarea } from '../ui/Input';
 import { MathText } from '../ui/MathText';
 
 interface MaterialsTabProps {
   materials: StudyMaterial[];
-  onGeneratedSet: (setId: string, targetTab?: 'flashcards' | 'quiz') => void;
+  onGeneratedSet: (setId: string, targetTab?: 'flashcards' | 'quiz' | 'reviewer') => void;
 }
 
 type GenerateFocus =
   | 'all'
+  | 'full_reviewer'
   | 'full_flashcards'
   | 'flashcards'
   | 'reviewer'
@@ -51,14 +53,28 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
   const { user, profile, toggleChecklistItem } = useAuth();
   const [searchParams] = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pasteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [pasteKeyboardOpen, setPasteKeyboardOpen] = useState(false);
 
   const [inputMode, setInputMode] = useState<'file' | 'text'>(
     searchParams.get('mode') === 'text' ? 'text' : 'file'
   );
+  const sourceHint = searchParams.get('source');
 
   useEffect(() => {
     setInputMode(searchParams.get('mode') === 'text' ? 'text' : 'file');
   }, [searchParams]);
+
+  const sourceHintLabel =
+    sourceHint === 'pdf'
+      ? 'Selected: PDF Document (.pdf)'
+      : sourceHint === 'pptx'
+      ? 'Selected: PowerPoint Deck (.pptx)'
+      : sourceHint === 'docx'
+      ? 'Selected: Word Document (.docx)'
+      : sourceHint === 'image'
+      ? 'Selected: Photo of Notes (.png, .jpg, .webp)'
+      : null;
 
   const [title, setTitle] = useState('');
   const [course, setCourse] = useState<PhysicsCourse>(profile?.course || 'Physics 1');
@@ -71,9 +87,11 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
   const [extracting, setExtracting] = useState(false);
   const [creatingDirectFlashcards, setCreatingDirectFlashcards] = useState(false);
   const [creatingDirectQuiz, setCreatingDirectQuiz] = useState(false);
+  const [creatingDirectReviewer, setCreatingDirectReviewer] = useState(false);
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [generatingFlashcardsId, setGeneratingFlashcardsId] = useState<string | null>(null);
   const [generatingQuizId, setGeneratingQuizId] = useState<string | null>(null);
+  const [generatingReviewerId, setGeneratingReviewerId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [courseFilter, setCourseFilter] = useState<'All' | PhysicsCourse>('All');
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -196,7 +214,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
       const saved = await extractAndSaveCurrentInput();
       if (saved) {
         setStatusMsg(
-          `Saved "${saved.title}"! Tap "Full Flashcards", "Full Quiz", or "Study Set" below.`
+          `Saved "${saved.title}"! Tap "Full Reviewer", "Full Flashcards", "Full Quiz", or "Study Set" below.`
         );
       }
     } catch (err) {
@@ -222,7 +240,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
         course: saved.course,
         extractedText: saved.extractedText,
         focus: 'full_flashcards',
-        cardCount: 25,
+        cardCount: 35,
       });
       const setId = await saveStudySet({
         userId: user.uid,
@@ -262,7 +280,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
         course: saved.course,
         extractedText: saved.extractedText,
         focus: 'full_quiz',
-        questionCount: 20,
+        questionCount: 30,
       });
       const setId = await saveStudySet({
         userId: user.uid,
@@ -281,6 +299,45 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
       );
     } finally {
       setCreatingDirectQuiz(false);
+    }
+  };
+
+  const handleSaveAndLaunchFullReviewer = async () => {
+    if (!user) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setCreatingDirectReviewer(true);
+    try {
+      const saved = await extractAndSaveCurrentInput();
+      if (!saved) {
+        setCreatingDirectReviewer(false);
+        return;
+      }
+      const generated = await generateStudySetApi({
+        title: saved.title,
+        course: saved.course,
+        extractedText: saved.extractedText,
+        focus: 'full_reviewer',
+      });
+      const setId = await saveStudySet({
+        userId: user.uid,
+        materialId: saved.materialId,
+        title: `${saved.title} · Full Reviewer`,
+        course: saved.course,
+        reviewerSummary: generated.reviewerSummary,
+        flashcards: generated.flashcards,
+        quizQuestions: generated.quizQuestions,
+      });
+      void toggleChecklistItem('generate_flashcards', true).catch(() => undefined);
+      onGeneratedSet(setId, 'reviewer');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Could not build full detailed reviewer from this material.'
+      );
+    } finally {
+      setCreatingDirectReviewer(false);
     }
   };
 
@@ -322,6 +379,8 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
     const activeFocus = focusOverride || generateFocus;
     const isFullQuiz = activeFocus === 'full_quiz';
     const isFullFlashcards = activeFocus === 'full_flashcards';
+    const isFullReviewer = activeFocus === 'full_reviewer';
+    const isReviewerTarget = isFullReviewer || activeFocus === 'reviewer';
 
     setErrorMsg(null);
     setStatusMsg(null);
@@ -329,6 +388,8 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
       setGeneratingQuizId(mat.id);
     } else if (isFullFlashcards) {
       setGeneratingFlashcardsId(mat.id);
+    } else if (isFullReviewer) {
+      setGeneratingReviewerId(mat.id);
     } else {
       setGeneratingId(mat.id);
     }
@@ -339,14 +400,16 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
         course: mat.course,
         extractedText: mat.extractedText,
         focus: activeFocus,
-        ...(isFullQuiz ? { questionCount: 20 } : {}),
-        ...(isFullFlashcards ? { cardCount: 25 } : {}),
+        ...(isFullQuiz ? { questionCount: 30 } : {}),
+        ...(isFullFlashcards ? { cardCount: 35 } : {}),
       });
 
       const titleSuffix = isFullQuiz
         ? ' · Full Quiz'
         : isFullFlashcards
         ? ' · Full Flashcards'
+        : isFullReviewer
+        ? ' · Full Reviewer'
         : '';
 
       const setId = await saveStudySet({
@@ -362,7 +425,11 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
       void toggleChecklistItem('generate_flashcards', true).catch(() => undefined);
       onGeneratedSet(
         setId,
-        isFullQuiz || activeFocus === 'quiz' ? 'quiz' : 'flashcards'
+        isFullQuiz || activeFocus === 'quiz'
+          ? 'quiz'
+          : isReviewerTarget
+          ? 'reviewer'
+          : 'flashcards'
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to generate study set.');
@@ -370,12 +437,14 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
       setGeneratingId(null);
       setGeneratingFlashcardsId(null);
       setGeneratingQuizId(null);
+      setGeneratingReviewerId(null);
     }
   };
 
   const filteredMaterials =
     courseFilter === 'All' ? materials : materials.filter((m) => m.course === courseFilter);
-  const uploadBusy = extracting || creatingDirectFlashcards || creatingDirectQuiz;
+  const uploadBusy =
+    extracting || creatingDirectFlashcards || creatingDirectQuiz || creatingDirectReviewer;
 
   return (
     <div className="space-y-6">
@@ -584,6 +653,11 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                   <div className="mx-auto h-12 w-12 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 flex items-center justify-center mb-3">
                     <ImageIcon className="h-6 w-6" aria-hidden="true" />
                   </div>
+                  {sourceHintLabel && (
+                    <p className="text-xs font-bold text-blue-700 dark:text-sky-400 mb-1.5">
+                      {sourceHintLabel}
+                    </p>
+                  )}
                   <p className="text-sm font-bold text-slate-900 dark:text-neutral-100">
                     Click to choose an image or document, or drag &amp; drop here
                   </p>
@@ -594,20 +668,32 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
               )}
             </div>
           ) : (
-            <Textarea
-              label="Study Notes / Document Text"
-              placeholder="Paste your lecture notes, reviewer text, or formulas here..."
-              value={pastedText}
-              onChange={(e) => setPastedText(e.target.value)}
-              rows={6}
-            />
+            <div className="space-y-2.5">
+              <Textarea
+                ref={pasteTextareaRef}
+                label="Study Notes / Document Text"
+                placeholder="Paste your lecture notes, reviewer text, or formulas here..."
+                value={pastedText}
+                onChange={(e) => setPastedText(e.target.value)}
+                rows={6}
+              />
+              <EquationKeyboard
+                targetRef={pasteTextareaRef}
+                value={pastedText}
+                onChange={setPastedText}
+                open={pasteKeyboardOpen}
+                onToggleOpen={() => setPasteKeyboardOpen((o) => !o)}
+                fieldLabel="Study Notes"
+                compact
+              />
+            </div>
           )}
 
           <div className="flex flex-wrap items-center gap-3">
             <Button
               type="submit"
               loading={extracting}
-              disabled={creatingDirectFlashcards || creatingDirectQuiz}
+              disabled={uploadBusy && !extracting}
               icon={inputMode === 'file' ? <FileUp className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
             >
               {extracting ? 'Saving Material...' : 'Extract & Save Material'}
@@ -615,8 +701,22 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
             <Button
               type="button"
               variant="secondary"
+              loading={creatingDirectReviewer}
+              disabled={uploadBusy && !creatingDirectReviewer}
+              icon={<BookMarked className="h-4 w-4" />}
+              onClick={() => {
+                void handleSaveAndLaunchFullReviewer();
+              }}
+            >
+              {creatingDirectReviewer
+                ? 'Building Full Reviewer...'
+                : 'Extract & Open Full Reviewer'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
               loading={creatingDirectFlashcards}
-              disabled={extracting || creatingDirectQuiz}
+              disabled={uploadBusy && !creatingDirectFlashcards}
               icon={<Sparkles className="h-4 w-4" />}
               onClick={() => {
                 void handleSaveAndLaunchFullFlashcards();
@@ -650,23 +750,24 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
               Your Study Materials ({filteredMaterials.length})
             </h2>
             <p className="text-xs text-slate-500 dark:text-neutral-400">
-              Generate a full 25-card flashcard deck, a 20-item quiz, or a complete study set from any uploaded photo, PDF, document, or note.
+              Generate a full detailed reviewer, a 35-card flashcard deck, a 30-item quiz, or a complete study set from any uploaded photo, PDF, document, or note.
             </p>
           </div>
 
           <div className="flex flex-wrap items-end gap-3 min-w-0 w-full md:w-auto">
-            <div className="w-full sm:w-60">
+            <div className="w-full sm:w-72">
               <Select
                 label="What to generate"
                 value={generateFocus}
                 onChange={(e) => setGenerateFocus(e.target.value as GenerateFocus)}
               >
-                <option value="all">All (Flashcards, Reviewer &amp; Quiz)</option>
-                <option value="full_flashcards">Full Flashcards (25 cards)</option>
-                <option value="full_quiz">Full Quiz (20 mixed questions)</option>
-                <option value="flashcards">Flashcards Focus (14 cards)</option>
-                <option value="reviewer">Reviewer Summary Focus</option>
-                <option value="quiz">Mixed Quiz Focus (15 questions)</option>
+                <option value="all">All (Full Reviewer, 20 Cards &amp; 20 Quiz Items)</option>
+                <option value="full_reviewer">Full Detailed Reviewer (Complete Guide)</option>
+                <option value="full_flashcards">Full Flashcards (35 cards)</option>
+                <option value="full_quiz">Full Quiz (30 mixed questions)</option>
+                <option value="flashcards">Flashcards Focus (25 cards)</option>
+                <option value="reviewer">Detailed Reviewer Focus</option>
+                <option value="quiz">Mixed Quiz Focus (25 questions)</option>
               </Select>
             </div>
 
@@ -705,10 +806,12 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
               const isGenerating = generatingId === mat.id;
               const isGeneratingFlashcards = generatingFlashcardsId === mat.id;
               const isGeneratingQuiz = generatingQuizId === mat.id;
+              const isGeneratingReviewer = generatingReviewerId === mat.id;
               const busyElsewhere =
                 (generatingId !== null && !isGenerating) ||
                 (generatingFlashcardsId !== null && !isGeneratingFlashcards) ||
-                (generatingQuizId !== null && !isGeneratingQuiz);
+                (generatingQuizId !== null && !isGeneratingQuiz) ||
+                (generatingReviewerId !== null && !isGeneratingReviewer);
               const showOcrText = Boolean(showOcrById[mat.id]);
 
               return (
@@ -758,8 +861,24 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                       <Button
                         variant="primary"
                         size="sm"
+                        loading={isGeneratingReviewer}
+                        disabled={
+                          busyElsewhere || isGenerating || isGeneratingFlashcards || isGeneratingQuiz
+                        }
+                        icon={<BookMarked className="h-4 w-4" />}
+                        onClick={() => {
+                          void handleGenerateStudySet(mat, 'full_reviewer');
+                        }}
+                      >
+                        {isGeneratingReviewer ? 'Writing Reviewer...' : 'Full Reviewer'}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         loading={isGeneratingFlashcards}
-                        disabled={busyElsewhere || isGenerating || isGeneratingQuiz}
+                        disabled={
+                          busyElsewhere || isGenerating || isGeneratingQuiz || isGeneratingReviewer
+                        }
                         icon={<Sparkles className="h-4 w-4" />}
                         onClick={() => {
                           void handleGenerateStudySet(mat, 'full_flashcards');
@@ -768,10 +887,12 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                         {isGeneratingFlashcards ? 'Building Deck...' : 'Full Flashcards'}
                       </Button>
                       <Button
-                        variant="secondary"
+                        variant="outline"
                         size="sm"
                         loading={isGeneratingQuiz}
-                        disabled={busyElsewhere || isGenerating || isGeneratingFlashcards}
+                        disabled={
+                          busyElsewhere || isGenerating || isGeneratingFlashcards || isGeneratingReviewer
+                        }
                         icon={<ClipboardCheck className="h-4 w-4" />}
                         onClick={() => {
                           void handleGenerateStudySet(mat, 'full_quiz');
@@ -783,7 +904,12 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                         variant="outline"
                         size="sm"
                         loading={isGenerating}
-                        disabled={busyElsewhere || isGeneratingFlashcards || isGeneratingQuiz}
+                        disabled={
+                          busyElsewhere ||
+                          isGeneratingFlashcards ||
+                          isGeneratingQuiz ||
+                          isGeneratingReviewer
+                        }
                         icon={<Layers className="h-4 w-4" />}
                         onClick={() => {
                           void handleGenerateStudySet(mat);

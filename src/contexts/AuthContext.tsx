@@ -4,6 +4,7 @@ import {
   deleteUser,
   GoogleAuthProvider,
   onAuthStateChanged,
+  onIdTokenChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -34,8 +35,22 @@ import {
   OperationType,
 } from '../lib/firebase';
 import { triggerIosAuthTransition, triggerIosIsland } from '../lib/iosEffects';
+import {
+  applyPendingMutationsToProfile,
+  cacheUserProgressSnapshot,
+  clearOfflineProgressForUser,
+  enqueueOfflineProgressMutation,
+  flushOfflineProgressQueue,
+  getCachedUserProgress,
+  initOfflineProgressSyncService,
+  isNavigatorOnline,
+  refreshPendingSyncCount,
+  registerOfflineFlushHandler,
+  syncAuthContextWithWorker,
+  type OfflineProgressMutation,
+} from '../lib/offlineProgressSync';
 import { playUiSound } from '../lib/sound';
-import { invalidateLeaderboardCache } from '../lib/studyService';
+import { invalidateLeaderboardCache, resetLeaderboardCache } from '../lib/studyService';
 import type { ChecklistKey, PhysicsCourse, UserProfile } from '../types';
 import { useTheme } from './ThemeContext';
 
@@ -197,6 +212,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const profileUnsubRef = useRef<(() => void) | null>(null);
   const ensureInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
   const syncedLbUidsRef = useRef<Set<string>>(new Set());
+  const userRef = useRef<User | null>(null);
+  const lastAuthUidRef = useRef<string | null>(null);
+  const pendingMutationsRef = useRef<OfflineProgressMutation[]>([]);
+
+  userRef.current = user;
 
   const clearAuthError = () => setAuthError(null);
   const clearAccountDeletedNotice = () => setAccountDeletedNotice(null);
@@ -344,6 +364,196 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    const unregisterFlush = registerOfflineFlushHandler(async (mutations) => {
+      const currentUser = auth.currentUser;
+      if (!currentUser || deletingAccountRef.current) return [];
+      const uid = currentUser.uid;
+      const owned = mutations.filter((m) => m.uid === uid);
+      if (owned.length === 0) return [];
+
+      const syncedIds: string[] = [];
+      const userMutations = owned.filter(
+        (m) =>
+          m.kind === 'xp_award' ||
+          m.kind === 'lesson_toggle' ||
+          m.kind === 'checklist_toggle' ||
+          m.kind === 'course_visited' ||
+          m.kind === 'profile_patch'
+      );
+      const docMutations = owned.filter(
+        (m) =>
+          m.kind === 'quiz_attempt' ||
+          m.kind === 'study_session' ||
+          m.kind === 'flashcard_review'
+      );
+
+      if (userMutations.length > 0) {
+        const uRef = doc(db, 'users', uid);
+        const lbRef = doc(db, 'leaderboard', uid);
+        const snap = await getDoc(uRef);
+        if (snap.exists()) {
+          const serverData = snap.data() as Partial<UserProfile>;
+          const merged = applyPendingMutationsToProfile(
+            {
+              uid,
+              username: serverData.username || serverData.nickname || 'Student',
+              email: serverData.email || '',
+              nickname: serverData.nickname || serverData.username || 'Student',
+              avatarUrl: isValidAvatarUrl(serverData.avatarUrl) ? serverData.avatarUrl : '',
+              course: serverData.course || 'Physics 1',
+              darkMode: Boolean(serverData.darkMode),
+              pomodoroWorkMin: serverData.pomodoroWorkMin || 25,
+              pomodoroBreakMin: serverData.pomodoroBreakMin || 5,
+              dailyGoalMinutes: serverData.dailyGoalMinutes || 15,
+              notificationsEnabled: Boolean(serverData.notificationsEnabled),
+              notificationTime: serverData.notificationTime || '19:00',
+              fcmToken: serverData.fcmToken,
+              xp: serverData.xp ?? 0,
+              weeklyXp: serverData.weeklyXp ?? 0,
+              weekKey: serverData.weekKey || getCurrentWeekKey(),
+              streakDays: serverData.streakDays ?? 0,
+              lastStudyDate: serverData.lastStudyDate || '',
+              todayStudyDate: serverData.todayStudyDate || getLocalDateKey(),
+              todayStudySeconds: serverData.todayStudySeconds ?? 0,
+              totalStudySeconds: serverData.totalStudySeconds ?? 0,
+              cardsReviewedCount: serverData.cardsReviewedCount ?? 0,
+              aiQuestionsAsked: serverData.aiQuestionsAsked ?? 0,
+              lessonsCompleted: Array.isArray(serverData.lessonsCompleted)
+                ? serverData.lessonsCompleted
+                : [],
+              visitedCourses: Array.isArray(serverData.visitedCourses)
+                ? serverData.visitedCourses
+                : [],
+              checklist: serverData.checklist || {},
+              leaderboardJoined: Boolean(serverData.leaderboardJoined),
+              createdAt: serverData.createdAt,
+              updatedAt: serverData.updatedAt,
+            },
+            userMutations
+          );
+
+          const batch = writeBatch(db);
+          batch.update(uRef, {
+            username: merged.username,
+            nickname: merged.nickname,
+            avatarUrl: merged.avatarUrl,
+            course: merged.course,
+            darkMode: merged.darkMode,
+            pomodoroWorkMin: merged.pomodoroWorkMin,
+            pomodoroBreakMin: merged.pomodoroBreakMin,
+            dailyGoalMinutes: merged.dailyGoalMinutes,
+            notificationsEnabled: merged.notificationsEnabled,
+            notificationTime: merged.notificationTime,
+            xp: merged.xp,
+            weeklyXp: merged.weeklyXp,
+            weekKey: merged.weekKey,
+            streakDays: merged.streakDays,
+            lastStudyDate: merged.lastStudyDate,
+            todayStudyDate: merged.todayStudyDate,
+            todayStudySeconds: merged.todayStudySeconds,
+            totalStudySeconds: merged.totalStudySeconds,
+            cardsReviewedCount: merged.cardsReviewedCount,
+            aiQuestionsAsked: merged.aiQuestionsAsked,
+            lessonsCompleted: merged.lessonsCompleted,
+            visitedCourses: merged.visitedCourses,
+            checklist: merged.checklist,
+            updatedAt: serverTimestamp(),
+          });
+
+          if (merged.leaderboardJoined) {
+            const currentWeek = getCurrentWeekKey();
+            batch.set(
+              lbRef,
+              {
+                uid,
+                nickname: sanitizeUsername(merged.nickname || merged.username || 'Student'),
+                avatarUrl: isValidAvatarUrl(merged.avatarUrl) ? merged.avatarUrl : '',
+                xp: Math.round(Math.max(0, Number(merged.xp) || 0)),
+                weeklyXp: Math.round(
+                  Math.max(0, Number(merged.weekKey === currentWeek ? merged.weeklyXp || 0 : 0) || 0)
+                ),
+                weekKey: currentWeek,
+                joined: true,
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            );
+          }
+
+          await batch.commit();
+          userMutations.forEach((m) => syncedIds.push(m.id));
+          pendingMutationsRef.current = pendingMutationsRef.current.filter(
+            (m) => !syncedIds.includes(m.id)
+          );
+          await cacheUserProgressSnapshot(merged);
+          if (merged.leaderboardJoined) {
+            invalidateLeaderboardCache();
+          }
+        }
+      }
+
+      for (const mut of docMutations) {
+        const p = mut.payload;
+        try {
+          if (mut.kind === 'quiz_attempt' && typeof p.docId === 'string') {
+            await setDoc(doc(db, 'quizAttempts', p.docId), {
+              id: p.docId,
+              userId: uid,
+              studySetId: String(p.studySetId || ''),
+              studySetTitle: String(p.studySetTitle || '').slice(0, 160),
+              course: p.course as PhysicsCourse,
+              score: Math.max(0, Math.round(Number(p.score) || 0)),
+              totalQuestions: Math.max(1, Math.round(Number(p.totalQuestions) || 1)),
+              percentage: Math.max(0, Math.min(100, Math.round(Number(p.percentage) || 0))),
+              xpEarned: Math.max(0, Math.round(Number(p.xpEarned) || 0)),
+              createdAt: serverTimestamp(),
+            });
+            syncedIds.push(mut.id);
+          } else if (mut.kind === 'study_session' && typeof p.docId === 'string') {
+            await setDoc(doc(db, 'studySessions', p.docId), {
+              id: p.docId,
+              userId: uid,
+              type: p.type === 'pomodoro' ? 'pomodoro' : 'flashcard_review',
+              durationSeconds: Math.max(0, Math.round(Number(p.durationSeconds) || 0)),
+              cardsReviewed: Math.max(0, Math.round(Number(p.cardsReviewed) || 0)),
+              xpEarned: Math.max(0, Math.round(Number(p.xpEarned) || 0)),
+              createdAt: serverTimestamp(),
+            });
+            syncedIds.push(mut.id);
+          } else if (
+            mut.kind === 'flashcard_review' &&
+            typeof p.setId === 'string' &&
+            Array.isArray(p.flashcards)
+          ) {
+            await updateDoc(doc(db, 'studySets', p.setId), {
+              flashcards: p.flashcards.slice(0, 30),
+              updatedAt: serverTimestamp(),
+            });
+            syncedIds.push(mut.id);
+          }
+        } catch (err) {
+          if (isOfflineOrTransientFirestoreError(err)) {
+            break;
+          }
+          // Skip permanently invalid doc mutation rather than blocking queue forever
+          syncedIds.push(mut.id);
+        }
+      }
+
+      pendingMutationsRef.current = pendingMutationsRef.current.filter(
+        (m) => !syncedIds.includes(m.id)
+      );
+      return syncedIds;
+    });
+
+    const stopSyncService = initOfflineProgressSyncService(() => userRef.current?.uid || null);
+    return () => {
+      unregisterFlush();
+      stopSyncService();
+    };
+  }, []);
+
+  useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, async (firebaseUser) => {
       if (profileUnsubRef.current) {
         profileUnsubRef.current();
@@ -354,28 +564,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      const nextUid = firebaseUser?.uid || null;
+      if (lastAuthUidRef.current !== nextUid) {
+        resetLeaderboardCache();
+        lastAuthUidRef.current = nextUid;
+      }
+
       setUser(firebaseUser);
+      void syncAuthContextWithWorker(firebaseUser);
+
       if (!firebaseUser) {
+        pendingMutationsRef.current = [];
+        void refreshPendingSyncCount(null);
         setProfile(null);
         setLoading(false);
         return;
       }
 
-      try {
-        await ensureUserDocuments(firebaseUser);
-      } catch (err) {
-        if (!isOfflineOrTransientFirestoreError(err)) {
-          console.error(err);
+      // Immediately hydrate cached offline progress from Firebase worker IndexedDB
+      const cached = await getCachedUserProgress(firebaseUser.uid).catch(() => ({
+        snapshot: null,
+        pendingMutations: [] as OfflineProgressMutation[],
+      }));
+      pendingMutationsRef.current = cached.pendingMutations;
+      if (cached.snapshot) {
+        setProfile(cached.snapshot);
+        setDarkMode(cached.snapshot.darkMode);
+        if (!isNavigatorOnline()) {
+          setLoading(false);
         }
+      }
+
+      if (isNavigatorOnline()) {
+        try {
+          await ensureUserDocuments(firebaseUser);
+        } catch (err) {
+          if (!isOfflineOrTransientFirestoreError(err)) {
+            console.error(err);
+          }
+        }
+        void flushOfflineProgressQueue(firebaseUser.uid);
       }
 
       if (deletingAccountRef.current) {
         return;
       }
 
-      const userRef = doc(db, 'users', firebaseUser.uid);
+      const uRef = doc(db, 'users', firebaseUser.uid);
       profileUnsubRef.current = onSnapshot(
-        userRef,
+        uRef,
         (snapshot) => {
           if (deletingAccountRef.current) return;
           if (snapshot.exists()) {
@@ -414,8 +651,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 createdAt: raw.createdAt,
                 updatedAt: raw.updatedAt,
               };
-              setDarkMode(normalized.darkMode);
-              return normalized;
+              const merged =
+                pendingMutationsRef.current.length > 0
+                  ? applyPendingMutationsToProfile(normalized, pendingMutationsRef.current)
+                  : normalized;
+              setDarkMode(merged.darkMode);
+              void cacheUserProgressSnapshot(merged);
+              return merged;
             });
           }
           setLoading(false);
@@ -434,11 +676,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
     });
 
+    const unsubToken = onIdTokenChanged(auth, (firebaseUser) => {
+      if (!deletingAccountRef.current) {
+        void syncAuthContextWithWorker(firebaseUser);
+      }
+    });
+
     return () => {
       if (profileUnsubRef.current) {
         profileUnsubRef.current();
         profileUnsubRef.current = null;
       }
+      unsubToken();
       unsubAuth();
     };
   }, []);
@@ -566,7 +815,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       if (user?.uid) {
         syncedLbUidsRef.current.delete(user.uid);
+        void clearOfflineProgressForUser(user.uid, { clearPersisted: false });
       }
+      resetLeaderboardCache();
       await signOut(auth);
     } finally {
       signingOutRef.current = false;
@@ -673,6 +924,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
     }
 
+    const commitOfflineFallback = async (skipQueue = false) => {
+      const localUpdates: Partial<UserProfile> = {};
+      for (const key of allowedKeys) {
+        if (sanitized[key] !== undefined) {
+          (localUpdates as Record<string, unknown>)[key] = sanitized[key];
+        }
+      }
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, ...localUpdates };
+        void cacheUserProgressSnapshot(next);
+        return next;
+      });
+      if (!skipQueue) {
+        const mut = await enqueueOfflineProgressMutation({
+          uid: user.uid,
+          kind: 'profile_patch',
+          payload: { updates: localUpdates },
+        });
+        pendingMutationsRef.current = [...pendingMutationsRef.current, mut];
+      }
+    };
+
+    if (!isNavigatorOnline()) {
+      await commitOfflineFallback(false);
+      return;
+    }
+
     try {
       await batch.commit();
       if (shouldSyncLb || sanitized.leaderboardJoined === false) {
@@ -688,11 +967,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       }
     } catch (error) {
-      if (
-        !auth.currentUser ||
-        deletingAccountRef.current ||
-        isOfflineOrTransientFirestoreError(error)
-      ) {
+      if (!auth.currentUser || deletingAccountRef.current) {
+        return;
+      }
+      if (isOfflineOrTransientFirestoreError(error)) {
+        await commitOfflineFallback(false);
         return;
       }
       handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
@@ -730,6 +1009,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const baseTodaySec = profile.todayStudyDate === today ? profile.todayStudySeconds || 0 : 0;
     const addedStudySec = extraCounters?.studySeconds ?? 0;
 
+    const existingLessonSet = new Set(profile.lessonsCompleted || []);
+    const lessonsCompletedToAdd = (extraCounters?.lessonsCompleted || []).filter(
+      (id) => !existingLessonSet.has(id)
+    );
+
     const updates: Partial<UserProfile> = {
       xp: nextXp,
       weeklyXp: nextWeeklyXp,
@@ -753,7 +1037,68 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       updates.lessonsCompleted = extraCounters.lessonsCompleted;
     }
 
-    await updateUserProfile(updates);
+    const queueXpDeltaOffline = async () => {
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next: UserProfile = { ...prev, ...updates };
+        void cacheUserProgressSnapshot(next);
+        return next;
+      });
+      const mut = await enqueueOfflineProgressMutation({
+        uid: user.uid,
+        kind: 'xp_award',
+        payload: {
+          deltaXp: addedXp,
+          studySeconds: addedStudySec,
+          cardsReviewed: extraCounters?.cardsReviewed || 0,
+          aiQuestions: extraCounters?.aiQuestions || 0,
+          lessonsCompletedToAdd,
+          localDateKey: today,
+          yesterdayDateKey: yesterday,
+          weekKey: currentWeek,
+        },
+      });
+      pendingMutationsRef.current = [...pendingMutationsRef.current, mut];
+    };
+
+    if (!isNavigatorOnline()) {
+      await queueXpDeltaOffline();
+      return;
+    }
+
+    try {
+      const uRef = doc(db, 'users', user.uid);
+      const lbRef = doc(db, 'leaderboard', user.uid);
+      const batch = writeBatch(db);
+      batch.update(uRef, { ...updates, updatedAt: serverTimestamp() });
+      if (profile.leaderboardJoined) {
+        batch.set(
+          lbRef,
+          {
+            uid: user.uid,
+            nickname: profile.nickname,
+            avatarUrl: isValidAvatarUrl(profile.avatarUrl) ? profile.avatarUrl : '',
+            xp: Math.round(Math.max(0, nextXp)),
+            weeklyXp: Math.round(Math.max(0, nextWeeklyXp)),
+            weekKey: currentWeek,
+            joined: true,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+      await batch.commit();
+      if (profile.leaderboardJoined) {
+        invalidateLeaderboardCache();
+      }
+    } catch (error) {
+      if (!auth.currentUser || deletingAccountRef.current) return;
+      if (isOfflineOrTransientFirestoreError(error)) {
+        await queueXpDeltaOffline();
+        return;
+      }
+      handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+    }
   };
 
   const toggleLessonCompleted = async (lessonId: string, done?: boolean) => {
@@ -775,6 +1120,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         subtitle: '+15 XP earned',
         tone: 'emerald',
       });
+    } else if (!isNavigatorOnline()) {
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, lessonsCompleted: nextList };
+        void cacheUserProgressSnapshot(next);
+        return next;
+      });
+      const mut = await enqueueOfflineProgressMutation({
+        uid: user.uid,
+        kind: 'lesson_toggle',
+        payload: { lessonId, done: false },
+      });
+      pendingMutationsRef.current = [...pendingMutationsRef.current, mut];
     } else {
       await updateUserProfile({ lessonsCompleted: nextList });
     }
@@ -789,6 +1147,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (next.length === 3) {
       nextChecklist.open_3d_all_courses = true;
     }
+    if (!isNavigatorOnline()) {
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const updated = { ...prev, visitedCourses: next, checklist: nextChecklist };
+        void cacheUserProgressSnapshot(updated);
+        return updated;
+      });
+      const mut = await enqueueOfflineProgressMutation({
+        uid: user.uid,
+        kind: 'course_visited',
+        payload: { course },
+      });
+      pendingMutationsRef.current = [...pendingMutationsRef.current, mut];
+      return;
+    }
     await updateUserProfile({ visitedCourses: next, checklist: nextChecklist });
   };
 
@@ -797,17 +1170,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const current = Boolean(profile.checklist?.[key]);
     const nextValue = done !== undefined ? done : !current;
     const nextChecklist = { ...(profile.checklist || {}), [key]: nextValue };
+
+    const queueChecklistOffline = async () => {
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, checklist: nextChecklist };
+        void cacheUserProgressSnapshot(next);
+        return next;
+      });
+      const mut = await enqueueOfflineProgressMutation({
+        uid: user.uid,
+        kind: 'checklist_toggle',
+        payload: { key, done: nextValue },
+      });
+      pendingMutationsRef.current = [...pendingMutationsRef.current, mut];
+    };
+
+    if (!isNavigatorOnline()) {
+      await queueChecklistOffline();
+      return;
+    }
+
     try {
       await updateDoc(doc(db, 'users', user.uid), {
         checklist: nextChecklist,
         updatedAt: serverTimestamp(),
       });
     } catch (error) {
-      if (
-        !auth.currentUser ||
-        deletingAccountRef.current ||
-        isOfflineOrTransientFirestoreError(error)
-      ) {
+      if (!auth.currentUser || deletingAccountRef.current) return;
+      if (isOfflineOrTransientFirestoreError(error)) {
+        await queueChecklistOffline();
         return;
       }
       console.warn(`Checklist sync warning (users/${user.uid}):`, error);
@@ -930,6 +1322,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         'quizAttempts',
         'studySessions',
         'aiMessages',
+        'aiChatSessions',
         'visualizerScenarios',
       ];
       const snaps = await Promise.all(
@@ -962,8 +1355,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       finalBatch.delete(doc(db, 'users', uid));
       await finalBatch.commit();
       syncedLbUidsRef.current.delete(uid);
-      invalidateLeaderboardCache();
+      resetLeaderboardCache();
       clearUserLocalStorage(uid);
+      await clearOfflineProgressForUser(uid, { clearPersisted: true });
 
       // 4. Delete Firebase Auth user directly (no Google popup) and sign out cleanly
       report({

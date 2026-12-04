@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Calculator,
   CheckCircle2,
   ClipboardCheck,
   FileText,
@@ -11,6 +12,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useCalculator } from '../../contexts/CalculatorContext';
 import { extractDocumentApi, generateStudySetApi } from '../../lib/api';
 import { createMaterialImagePreview, isImageFile } from '../../lib/imagePreview';
 import { triggerIosIsland } from '../../lib/iosEffects';
@@ -19,6 +21,7 @@ import {
   saveQuizAttempt,
   saveStudyMaterial,
   saveStudySet,
+  updateStudySetQuizQuestions,
 } from '../../lib/studyService';
 import type {
   MaterialSourceType,
@@ -30,6 +33,7 @@ import type {
 import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EquationKeyboard } from '../ui/EquationKeyboard';
 import { Input, Select, Textarea } from '../ui/Input';
 import { MathInline } from '../ui/MathText';
 
@@ -42,8 +46,74 @@ interface QuizTabProps {
 }
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-type QuestionCountOption = 10 | 15 | 20 | 25;
+type QuestionCountOption = 15 | 25 | 30 | 40;
 type BuilderSourceMode = 'saved' | 'file' | 'text';
+type AddQuestionField =
+  | 'prompt'
+  | 'choice0'
+  | 'choice1'
+  | 'choice2'
+  | 'choice3'
+  | 'acceptable'
+  | 'explanation';
+
+interface ShortAnswerInputRowProps {
+  questionIndex: number;
+  value: string;
+  onChange: (val: string) => void;
+  submitted: boolean;
+  isCorrect: boolean;
+  expectedDisplay: string;
+}
+
+const ShortAnswerInputRow: React.FC<ShortAnswerInputRowProps> = ({
+  questionIndex,
+  value,
+  onChange,
+  submitted,
+  isCorrect,
+  expectedDisplay,
+}) => {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [padOpen, setPadOpen] = useState(false);
+
+  return (
+    <div className="space-y-2">
+      <input
+        ref={inputRef}
+        type="text"
+        disabled={submitted}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Type your answer (include SI units if numerical)..."
+        aria-label={`Answer for question ${questionIndex + 1}`}
+        className={`w-full min-h-[46px] rounded-xl border px-4 py-2.5 text-base text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 focus:outline-none focus:ring-2 focus:ring-blue-600 ${
+          submitted
+            ? isCorrect
+              ? 'border-emerald-600 bg-emerald-50/40 dark:bg-emerald-950/30'
+              : 'border-red-500 bg-red-50/40 dark:bg-red-950/30'
+            : 'border-stone-300 dark:border-neutral-700'
+        }`}
+      />
+      {!submitted && (
+        <EquationKeyboard
+          targetRef={inputRef}
+          value={value}
+          onChange={onChange}
+          open={padOpen}
+          onToggleOpen={() => setPadOpen((o) => !o)}
+          fieldLabel={`Answer #${questionIndex + 1}`}
+          compact
+        />
+      )}
+      {submitted && !isCorrect && expectedDisplay && (
+        <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+          Expected answer: <MathInline text={expectedDisplay} />
+        </p>
+      )}
+    </div>
+  );
+};
 
 function normalizeAnswer(raw: string): string {
   return raw
@@ -112,6 +182,7 @@ export const QuizTab: React.FC<QuizTabProps> = ({
   onGoToMaterials,
 }) => {
   const { user, profile, awardXp, toggleChecklistItem } = useAuth();
+  const { openCalculator } = useCalculator();
   const activeSet = studySets.find((s) => s.id === selectedSetId) || studySets[0] || null;
 
   const [choiceAnswers, setChoiceAnswers] = useState<Record<string, number>>({});
@@ -121,6 +192,25 @@ export const QuizTab: React.FC<QuizTabProps> = ({
   const [lastXp, setLastXp] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [questionFilter, setQuestionFilter] = useState<'all' | 'unanswered' | 'missed'>('all');
+
+  // Custom Add Question state
+  const [addQuestionOpen, setAddQuestionOpen] = useState(false);
+  const [newQType, setNewQType] = useState<'mcq' | 'true_false' | 'short_answer'>('mcq');
+  const [newQPrompt, setNewQPrompt] = useState('');
+  const [newQChoices, setNewQChoices] = useState<[string, string, string, string]>(['', '', '', '']);
+  const [newQCorrectIndex, setNewQCorrectIndex] = useState(0);
+  const [newQAcceptable, setNewQAcceptable] = useState('');
+  const [newQExplanation, setNewQExplanation] = useState('');
+  const [savingCustomQ, setSavingCustomQ] = useState(false);
+  const [addKeyboardOpen, setAddKeyboardOpen] = useState(true);
+  const [activeAddField, setActiveAddField] = useState<AddQuestionField>('prompt');
+  const addPromptRef = useRef<HTMLTextAreaElement | null>(null);
+  const addChoice0Ref = useRef<HTMLInputElement | null>(null);
+  const addChoice1Ref = useRef<HTMLInputElement | null>(null);
+  const addChoice2Ref = useRef<HTMLInputElement | null>(null);
+  const addChoice3Ref = useRef<HTMLInputElement | null>(null);
+  const addAcceptableRef = useRef<HTMLInputElement | null>(null);
+  const addExplanationRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Full Quiz Generator state
   const [builderOpen, setBuilderOpen] = useState(studySets.length === 0);
@@ -133,11 +223,13 @@ export const QuizTab: React.FC<QuizTabProps> = ({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [localImagePreviewUrl, setLocalImagePreviewUrl] = useState<string | null>(null);
   const [pastedText, setPastedText] = useState('');
-  const [questionCount, setQuestionCount] = useState<QuestionCountOption>(20);
+  const [questionCount, setQuestionCount] = useState<QuestionCountOption>(30);
   const [generatingQuiz, setGeneratingQuiz] = useState(false);
   const [builderStatus, setBuilderStatus] = useState<string | null>(null);
   const [builderError, setBuilderError] = useState<string | null>(null);
+  const [builderKeyboardOpen, setBuilderKeyboardOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const builderTextRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (!selectedFile || !isImageFile(selectedFile)) {
@@ -386,6 +478,163 @@ export const QuizTab: React.FC<QuizTabProps> = ({
     setQuestionFilter('unanswered');
   };
 
+  const handleSaveCustomQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSet) return;
+    if (activeSet.quizQuestions.length >= 50) {
+      setErrorMsg('Each quiz supports up to 50 questions. Create a new Full Quiz set for more items.');
+      return;
+    }
+
+    const promptClean = newQPrompt.trim();
+    if (!promptClean) {
+      setErrorMsg('Please enter a question prompt.');
+      return;
+    }
+
+    let finalChoices: string[] = [];
+    let finalCorrectIndex = 0;
+    let finalAcceptable: string[] | undefined;
+
+    if (newQType === 'mcq') {
+      const filled = newQChoices.map((c) => c.trim()).filter(Boolean);
+      if (filled.length < 2) {
+        setErrorMsg('Please enter at least 2 answer choices for Multiple Choice.');
+        return;
+      }
+      finalChoices = newQChoices.map((c) => c.trim());
+      if (!finalChoices[newQCorrectIndex]) {
+        const firstNonEmpty = finalChoices.findIndex(Boolean);
+        finalCorrectIndex = firstNonEmpty >= 0 ? firstNonEmpty : 0;
+      } else {
+        finalCorrectIndex = newQCorrectIndex;
+      }
+      const compacted: string[] = [];
+      let mappedCorrect = 0;
+      finalChoices.forEach((choice, idx) => {
+        if (!choice) return;
+        if (idx === finalCorrectIndex) {
+          mappedCorrect = compacted.length;
+        }
+        compacted.push(choice);
+      });
+      finalChoices = compacted.slice(0, 4);
+      finalCorrectIndex = mappedCorrect;
+    } else if (newQType === 'true_false') {
+      finalChoices = ['True', 'False'];
+      finalCorrectIndex = newQCorrectIndex === 1 ? 1 : 0;
+    } else {
+      const answers = newQAcceptable
+        .split(',')
+        .map((a) => a.trim())
+        .filter(Boolean)
+        .slice(0, 5);
+      if (answers.length === 0) {
+        setErrorMsg('Please enter at least one acceptable answer (comma-separated) for Short Answer.');
+        return;
+      }
+      finalAcceptable = answers;
+      finalChoices = [answers[0]];
+      finalCorrectIndex = 0;
+    }
+
+    const createdQ: QuizQuestion = {
+      id: `q_custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: newQType,
+      question: promptClean.slice(0, 500),
+      choices: finalChoices,
+      correctIndex: finalCorrectIndex,
+      ...(finalAcceptable ? { acceptableAnswers: finalAcceptable } : {}),
+      explanation:
+        newQExplanation.trim().slice(0, 600) ||
+        `Review the formula and units for: ${finalChoices[finalCorrectIndex] || finalAcceptable?.[0] || ''}.`,
+    };
+
+    setSavingCustomQ(true);
+    setErrorMsg(null);
+    try {
+      await updateStudySetQuizQuestions(activeSet.id, [...activeSet.quizQuestions, createdQ]);
+      setNewQPrompt('');
+      setNewQChoices(['', '', '', '']);
+      setNewQCorrectIndex(0);
+      setNewQAcceptable('');
+      setNewQExplanation('');
+      setAddQuestionOpen(false);
+      if (submitted) {
+        setSubmitted(false);
+      }
+      triggerIosIsland({
+        title: 'Question Added',
+        subtitle: `Quiz now has ${activeSet.quizQuestions.length + 1} questions`,
+        tone: 'emerald',
+      });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not save your custom quiz question.'
+      );
+    } finally {
+      setSavingCustomQ(false);
+    }
+  };
+
+  const activeAddBinding = (() => {
+    switch (activeAddField) {
+      case 'choice0':
+        return {
+          ref: addChoice0Ref,
+          value: newQChoices[0],
+          onChange: (val: string) =>
+            setNewQChoices((prev) => [val, prev[1], prev[2], prev[3]]),
+          label: 'Choice A',
+        };
+      case 'choice1':
+        return {
+          ref: addChoice1Ref,
+          value: newQChoices[1],
+          onChange: (val: string) =>
+            setNewQChoices((prev) => [prev[0], val, prev[2], prev[3]]),
+          label: 'Choice B',
+        };
+      case 'choice2':
+        return {
+          ref: addChoice2Ref,
+          value: newQChoices[2],
+          onChange: (val: string) =>
+            setNewQChoices((prev) => [prev[0], prev[1], val, prev[3]]),
+          label: 'Choice C',
+        };
+      case 'choice3':
+        return {
+          ref: addChoice3Ref,
+          value: newQChoices[3],
+          onChange: (val: string) =>
+            setNewQChoices((prev) => [prev[0], prev[1], prev[2], val]),
+          label: 'Choice D',
+        };
+      case 'acceptable':
+        return {
+          ref: addAcceptableRef,
+          value: newQAcceptable,
+          onChange: setNewQAcceptable,
+          label: 'Acceptable Answers',
+        };
+      case 'explanation':
+        return {
+          ref: addExplanationRef,
+          value: newQExplanation,
+          onChange: setNewQExplanation,
+          label: 'Explanation',
+        };
+      default:
+        return {
+          ref: addPromptRef,
+          value: newQPrompt,
+          onChange: setNewQPrompt,
+          label: 'Question Prompt',
+        };
+    }
+  })();
+
   return (
     <div className="space-y-6">
       {/* Top Quiz Selector + New Full Quiz Toggle */}
@@ -416,11 +665,31 @@ export const QuizTab: React.FC<QuizTabProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             {activeSet && (
               <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400 tabular-nums">
                 {questions.length} mixed questions · {answeredCount} answered
               </p>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              icon={<Calculator className="h-4 w-4" />}
+              onClick={() => openCalculator()}
+            >
+              Calculator
+            </Button>
+            {activeSet && (
+              <Button
+                type="button"
+                variant={addQuestionOpen ? 'secondary' : 'outline'}
+                size="sm"
+                icon={<Plus className="h-4 w-4" />}
+                onClick={() => setAddQuestionOpen((prev) => !prev)}
+              >
+                {addQuestionOpen ? 'Close Question Editor' : 'Add Question'}
+              </Button>
             )}
             <Button
               type="button"
@@ -508,16 +777,16 @@ export const QuizTab: React.FC<QuizTabProps> = ({
               </div>
             </div>
 
-            <div className="w-full sm:w-48 shrink-0">
+            <div className="w-full sm:w-52 shrink-0">
               <Select
                 label="Quiz Length"
                 value={String(questionCount)}
                 onChange={(e) => setQuestionCount(Number(e.target.value) as QuestionCountOption)}
               >
-                <option value="10">10 Questions (Quick)</option>
-                <option value="15">15 Questions (Full Quiz)</option>
-                <option value="20">20 Questions (Comprehensive)</option>
-                <option value="25">25 Questions (Exam Mode)</option>
+                <option value="15">15 Questions (Standard)</option>
+                <option value="25">25 Questions (Expanded)</option>
+                <option value="30">30 Questions (Full Quiz)</option>
+                <option value="40">40 Questions (Exam Mode)</option>
               </Select>
             </div>
           </div>
@@ -664,13 +933,25 @@ export const QuizTab: React.FC<QuizTabProps> = ({
                     ) : null}
                   </div>
                 ) : (
-                  <Textarea
-                    label="Paste Text / Notes / Reading Passage"
-                    placeholder="Paste your PDF text, lecture notes, or study guide here..."
-                    value={pastedText}
-                    onChange={(e) => setPastedText(e.target.value)}
-                    rows={5}
-                  />
+                  <div className="space-y-2.5">
+                    <Textarea
+                      ref={builderTextRef}
+                      label="Paste Text / Notes / Reading Passage"
+                      placeholder="Paste your PDF text, lecture notes, or study guide here..."
+                      value={pastedText}
+                      onChange={(e) => setPastedText(e.target.value)}
+                      rows={5}
+                    />
+                    <EquationKeyboard
+                      targetRef={builderTextRef}
+                      value={pastedText}
+                      onChange={setPastedText}
+                      open={builderKeyboardOpen}
+                      onToggleOpen={() => setBuilderKeyboardOpen((o) => !o)}
+                      fieldLabel="Notes Text"
+                      compact
+                    />
+                  </div>
                 )}
               </>
             )}
@@ -694,6 +975,163 @@ export const QuizTab: React.FC<QuizTabProps> = ({
                   : `Generate ${questionCount}-Question Full Quiz`}
               </Button>
             )}
+          </form>
+        </Card>
+      )}
+
+      {addQuestionOpen && activeSet && (
+        <Card className="space-y-4 border-blue-200/80 dark:border-blue-800/60">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-neutral-100">
+                Add Custom Physics Question
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-neutral-400">
+                Tap any field below, then use the Equation Keyboard or Calculator to insert formulas and units.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAddQuestionOpen(false)}
+              aria-label="Close custom question editor"
+              className="p-2 rounded-lg text-slate-500 hover:bg-stone-100 dark:hover:bg-neutral-800 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <form onSubmit={handleSaveCustomQuestion} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Select
+                label="Question Type"
+                value={newQType}
+                onChange={(e) => {
+                  const nextType = e.target.value as 'mcq' | 'true_false' | 'short_answer';
+                  setNewQType(nextType);
+                  setNewQCorrectIndex(0);
+                  setActiveAddField('prompt');
+                }}
+              >
+                <option value="mcq">Multiple Choice</option>
+                <option value="true_false">True or False</option>
+                <option value="short_answer">Short Answer / Numerical</option>
+              </Select>
+              {newQType === 'mcq' && (
+                <Select
+                  label="Correct Option"
+                  value={String(newQCorrectIndex)}
+                  onChange={(e) => setNewQCorrectIndex(Number(e.target.value))}
+                >
+                  <option value="0">Choice A</option>
+                  <option value="1">Choice B</option>
+                  <option value="2">Choice C</option>
+                  <option value="3">Choice D</option>
+                </Select>
+              )}
+              {newQType === 'true_false' && (
+                <Select
+                  label="Correct Answer"
+                  value={String(newQCorrectIndex)}
+                  onChange={(e) => setNewQCorrectIndex(Number(e.target.value))}
+                >
+                  <option value="0">True</option>
+                  <option value="1">False</option>
+                </Select>
+              )}
+            </div>
+
+            <Textarea
+              ref={addPromptRef}
+              label="Question Prompt (supports $LaTeX$)"
+              placeholder="e.g., Calculate the centripetal force for $m = 2\\text{ kg}$, $v = 6\\text{ m/s}$, $r = 3\\text{ m}$."
+              value={newQPrompt}
+              onFocus={() => setActiveAddField('prompt')}
+              onChange={(e) => setNewQPrompt(e.target.value)}
+              rows={2}
+              required
+            />
+
+            {newQType === 'mcq' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[
+                  { idx: 0, label: 'Choice A', ref: addChoice0Ref, field: 'choice0' as const },
+                  { idx: 1, label: 'Choice B', ref: addChoice1Ref, field: 'choice1' as const },
+                  { idx: 2, label: 'Choice C (optional)', ref: addChoice2Ref, field: 'choice2' as const },
+                  { idx: 3, label: 'Choice D (optional)', ref: addChoice3Ref, field: 'choice3' as const },
+                ].map((opt) => (
+                  <div key={opt.idx} className="space-y-1">
+                    <label className="block text-sm font-medium text-slate-800 dark:text-neutral-200">
+                      {opt.label}
+                    </label>
+                    <input
+                      ref={opt.ref}
+                      type="text"
+                      value={newQChoices[opt.idx]}
+                      onFocus={() => setActiveAddField(opt.field)}
+                      onChange={(e) =>
+                        setNewQChoices((prev) => {
+                          const next = [...prev] as [string, string, string, string];
+                          next[opt.idx] = e.target.value;
+                          return next;
+                        })
+                      }
+                      placeholder={`Enter ${opt.label.toLowerCase()}...`}
+                      className="w-full min-h-[44px] rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-3.5 py-2 text-sm text-slate-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {newQType === 'short_answer' && (
+              <div className="space-y-1">
+                <label className="block text-sm font-medium text-slate-800 dark:text-neutral-200">
+                  Acceptable Answers (comma-separated, e.g. 24 N, 24)
+                </label>
+                <input
+                  ref={addAcceptableRef}
+                  type="text"
+                  value={newQAcceptable}
+                  onFocus={() => setActiveAddField('acceptable')}
+                  onChange={(e) => setNewQAcceptable(e.target.value)}
+                  placeholder="e.g., 24 N, 24"
+                  className="w-full min-h-[44px] rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-3.5 py-2 text-sm text-slate-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-[#007AFF]"
+                />
+              </div>
+            )}
+
+            <Textarea
+              ref={addExplanationRef}
+              label="Solution / Explanation (optional)"
+              placeholder="e.g., Using $F_c = \\frac{mv^2}{r} = \\frac{2(6)^2}{3} = 24\\text{ N}$."
+              value={newQExplanation}
+              onFocus={() => setActiveAddField('explanation')}
+              onChange={(e) => setNewQExplanation(e.target.value)}
+              rows={2}
+            />
+
+            <EquationKeyboard
+              targetRef={activeAddBinding.ref}
+              value={activeAddBinding.value}
+              onChange={activeAddBinding.onChange}
+              open={addKeyboardOpen}
+              onToggleOpen={() => setAddKeyboardOpen((o) => !o)}
+              fieldLabel={activeAddBinding.label}
+            />
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button type="submit" size="sm" loading={savingCustomQ} icon={<Plus className="h-4 w-4" />}>
+                Save Question to Quiz
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setAddQuestionOpen(false)}
+              >
+                Cancel
+              </Button>
+            </div>
           </form>
         </Card>
       )}
@@ -763,30 +1201,16 @@ export const QuizTab: React.FC<QuizTabProps> = ({
                 </div>
 
                 {kind === 'short_answer' ? (
-                  <div className="space-y-2">
-                    <input
-                      type="text"
-                      disabled={submitted}
-                      value={textAnswers[q.id] || ''}
-                      onChange={(e) =>
-                        setTextAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                      }
-                      placeholder="Type your answer (include SI units if numerical)..."
-                      aria-label={`Answer for question ${idx + 1}`}
-                      className={`w-full min-h-[46px] rounded-xl border px-4 py-2.5 text-base text-slate-900 dark:text-neutral-100 bg-white dark:bg-neutral-950 focus:outline-none focus:ring-2 focus:ring-blue-600 ${
-                        submitted
-                          ? isCorrect
-                            ? 'border-emerald-600 bg-emerald-50/40 dark:bg-emerald-950/30'
-                            : 'border-red-500 bg-red-50/40 dark:bg-red-950/30'
-                          : 'border-stone-300 dark:border-neutral-700'
-                      }`}
-                    />
-                    {submitted && !isCorrect && expectedDisplay && (
-                      <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-                        Expected answer: <MathInline text={expectedDisplay} />
-                      </p>
-                    )}
-                  </div>
+                  <ShortAnswerInputRow
+                    questionIndex={idx}
+                    value={textAnswers[q.id] || ''}
+                    onChange={(val) =>
+                      setTextAnswers((prev) => ({ ...prev, [q.id]: val }))
+                    }
+                    submitted={submitted}
+                    isCorrect={isCorrect}
+                    expectedDisplay={expectedDisplay}
+                  />
                 ) : (
                   <div
                     className={

@@ -413,37 +413,30 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
               {leaveError}
             </AlertBanner>
           )}
-          {!isLeaderboardJoined ? (
-            <div className="rounded-2xl border border-blue-200/90 dark:border-blue-800/70 bg-blue-50/75 dark:bg-blue-950/35 p-5 sm:p-6 text-center space-y-4">
-              <div className="mx-auto h-12 w-12 rounded-full bg-white/90 dark:bg-white/10 text-blue-700 dark:text-blue-300 flex items-center justify-center shadow-sm">
-                <Lock className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="space-y-1.5 max-w-md mx-auto">
-                <p className="text-base font-bold text-slate-950 dark:text-white">
-                  Join Global Leaderboard to View Rankings
+          {!isLeaderboardJoined && (
+            <div className="rounded-2xl border border-blue-200/90 dark:border-blue-800/70 bg-blue-50/75 dark:bg-blue-950/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <p className="text-sm font-bold text-slate-950 dark:text-white">
+                  Your{' '}
+                  <span className="tabular-nums">{(profile?.xp ?? 0).toLocaleString()} XP</span>{' '}
+                  is private — Join to appear on this leaderboard
                 </p>
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Rankings and active learners are hidden until you join. Your{' '}
-                  <span className="font-bold tabular-nums">{(profile?.xp ?? 0).toLocaleString()} XP</span>{' '}
-                  is currently private—activate your public entry (username, avatar &amp; XP only) to see where you rank.
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  You can browse active learners below anytime. Opt in with your username, avatar &amp; XP only (RA 10173 compliant) to claim your rank.
                 </p>
               </div>
-              <div className="flex flex-col items-center gap-2">
-                <Button
-                  size="sm"
-                  icon={<Trophy className="h-4 w-4" />}
-                  onClick={() => setJoinModalOpen(true)}
-                >
-                  Join Global Leaderboard
-                </Button>
-                <p className="text-[11px] text-slate-500 dark:text-neutral-400">
-                  Opt-in only · Usernames &amp; XP only (RA 10173 compliant)
-                </p>
-              </div>
+              <Button
+                size="sm"
+                className="shrink-0"
+                icon={<Trophy className="h-4 w-4" />}
+                onClick={() => setJoinModalOpen(true)}
+              >
+                Join Global Leaderboard
+              </Button>
             </div>
-          ) : (
-            <>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          )}
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5">
                   <div className="h-12 w-12 rounded-2xl bg-stone-100 dark:bg-neutral-800 flex items-center justify-center shrink-0">
                     <Logo size="sm" showText={false} />
@@ -582,8 +575,6 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
                   )}
                 </div>
               )}
-            </>
-          )}
         </Card>
       </div>
 

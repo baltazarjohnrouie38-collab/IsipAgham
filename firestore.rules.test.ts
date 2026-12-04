@@ -19,5 +19,7 @@ export const dirtyDozenPayloads = [
   { name: 'Visualizer scenario ownership spoofing', path: '/visualizerScenarios/scen1', op: 'create', auth: { uid: 'userA' }, data: { id: 'scen1', userId: 'userB', sceneId: 'p1-projectile', course: 'Physics 1', title: 'Basketball Shot', params: { angle: 50, speed: 12 } }, expected: 'PERMISSION_DENIED' },
   { name: 'Unactivated leaderboard write bypass', path: '/leaderboard/userA', op: 'create', auth: { uid: 'userA' }, data: { uid: 'userA', nickname: 'Juan', xp: 100 }, expected: 'PERMISSION_DENIED' },
   { name: 'Invalid leaderboardJoined type poisoning', path: '/users/userA', op: 'update', auth: { uid: 'userA' }, data: { leaderboardJoined: 'yes' }, expected: 'PERMISSION_DENIED' },
+  { name: 'Cross-user AI chat session read', path: '/aiChatSessions/chatB', op: 'get', auth: { uid: 'userA' }, expected: 'PERMISSION_DENIED' },
+  { name: 'AI chat session ownership spoofing', path: '/aiChatSessions/chat1', op: 'create', auth: { uid: 'userA' }, data: { id: 'chat1', userId: 'userB', title: 'Projectile Help', messageCount: 1 }, expected: 'PERMISSION_DENIED' },
 ];
 

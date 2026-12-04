@@ -1,19 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookMarked,
   Bot,
   Box,
+  Calculator,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Globe2,
+  GraduationCap,
   Layers,
   Square,
   Volume2,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useCalculator } from '../contexts/CalculatorContext';
 import {
   buildLessonStudyText,
   getLessonById,
@@ -34,6 +40,7 @@ import { LessonInteractiveActivity } from '../components/study/LessonInteractive
 export const LessonDetailPage: React.FC = () => {
   const { lessonId } = useParams<{ lessonId: string }>();
   const { user, profile, toggleLessonCompleted, toggleChecklistItem } = useAuth();
+  const { openCalculator } = useCalculator();
   const navigate = useNavigate();
   const isOnline = useOnlineStatus();
   const {
@@ -51,7 +58,10 @@ export const LessonDetailPage: React.FC = () => {
   const [studySets, setStudySets] = useState<StudySet[]>([]);
   const [selectedChoices, setSelectedChoices] = useState<Record<number, number>>({});
   const [revealedChecks, setRevealedChecks] = useState<Record<number, boolean>>({});
-  const [generatingAction, setGeneratingAction] = useState<'flashcards' | 'quiz' | null>(null);
+  const [activeExampleIdx, setActiveExampleIdx] = useState<number>(0);
+  const [showAllExamples, setShowAllExamples] = useState<boolean>(false);
+  const [standardsExpanded, setStandardsExpanded] = useState<boolean>(false);
+  const [generatingAction, setGeneratingAction] = useState<'reviewer' | 'flashcards' | 'quiz' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,13 +72,36 @@ export const LessonDetailPage: React.FC = () => {
   useEffect(() => {
     setSelectedChoices({});
     setRevealedChecks({});
+    setActiveExampleIdx(0);
+    setShowAllExamples(false);
     setActionError(null);
     stop();
   }, [lessonId]);
 
-  const existingLessonSet = useMemo(
-    () => (lesson ? studySets.find((s) => s.lessonId === lesson.id) : undefined),
+  const lessonSets = useMemo(
+    () => (lesson ? studySets.filter((s) => s.lessonId === lesson.id) : []),
     [studySets, lesson]
+  );
+
+  const fullReviewerSet = useMemo(
+    () =>
+      lessonSets.find((s) => (s.reviewerSummary || '').length >= 2200) ||
+      lessonSets.find((s) => s.title.includes('Full Reviewer')),
+    [lessonSets]
+  );
+
+  const fullFlashcardsSet = useMemo(
+    () =>
+      lessonSets.find((s) => s.flashcards.length >= 25) ||
+      lessonSets.find((s) => s.title.includes('Full Flashcards')),
+    [lessonSets]
+  );
+
+  const fullQuizSet = useMemo(
+    () =>
+      lessonSets.find((s) => s.quizQuestions.length >= 20) ||
+      lessonSets.find((s) => s.title.includes('Full Quiz')),
+    [lessonSets]
   );
 
   if (!lesson) {
@@ -91,35 +124,58 @@ export const LessonDetailPage: React.FC = () => {
 
   const isCompleted = (profile?.lessonsCompleted || []).includes(lesson.id);
 
-  const handleOpenOrGenerateSet = async (targetTab: 'flashcards' | 'quiz') => {
+  const handleOpenOrGenerateSet = async (mode: 'reviewer' | 'flashcards' | 'quiz') => {
     if (!user) return;
     setActionError(null);
 
-    if (existingLessonSet) {
-      navigate(`/study?tab=${targetTab}&setId=${encodeURIComponent(existingLessonSet.id)}`);
+    if (mode === 'reviewer' && fullReviewerSet) {
+      navigate(`/study?tab=flashcards&view=reviewer&setId=${encodeURIComponent(fullReviewerSet.id)}`);
+      return;
+    }
+    if (mode === 'flashcards' && fullFlashcardsSet) {
+      navigate(`/study?tab=flashcards&setId=${encodeURIComponent(fullFlashcardsSet.id)}`);
+      return;
+    }
+    if (mode === 'quiz' && fullQuizSet) {
+      navigate(`/study?tab=quiz&setId=${encodeURIComponent(fullQuizSet.id)}`);
       return;
     }
 
     if (!isOnline) {
-      setActionError('You are offline. Reconnect to generate flashcards and quiz questions from this lesson.');
+      setActionError('You are offline. Reconnect to generate full study reviewers, flashcards, and quizzes from this lesson.');
       return;
     }
 
-    setGeneratingAction(targetTab);
+    setGeneratingAction(mode);
     try {
       const lessonText = buildLessonStudyText(lesson);
+      const focus =
+        mode === 'reviewer'
+          ? 'full_reviewer'
+          : mode === 'quiz'
+          ? 'full_quiz'
+          : 'full_flashcards';
+      const titleSuffix =
+        mode === 'reviewer'
+          ? ' · Full Reviewer'
+          : mode === 'quiz'
+          ? ' · Full Quiz'
+          : ' · Full Flashcards';
+
       const generated = await generateStudySetApi({
         title: `${lesson.code} ${lesson.title}`,
         course: lesson.course,
         extractedText: lessonText,
-        focus: targetTab === 'quiz' ? 'quiz' : 'flashcards',
+        focus,
+        ...(mode === 'flashcards' ? { cardCount: 35 } : {}),
+        ...(mode === 'quiz' ? { questionCount: 30 } : {}),
       });
 
       const setId = await saveStudySet({
         userId: user.uid,
         materialId: `lesson_${lesson.id}`,
         lessonId: lesson.id,
-        title: `${lesson.code} ${lesson.title}`,
+        title: `${lesson.code} ${lesson.title}${titleSuffix}`,
         course: lesson.course,
         reviewerSummary: generated.reviewerSummary,
         flashcards: generated.flashcards,
@@ -127,9 +183,15 @@ export const LessonDetailPage: React.FC = () => {
       });
 
       void toggleChecklistItem('generate_flashcards', true).catch(() => undefined);
-      navigate(`/study?tab=${targetTab}&setId=${encodeURIComponent(setId)}`);
+      if (mode === 'reviewer') {
+        navigate(`/study?tab=flashcards&view=reviewer&setId=${encodeURIComponent(setId)}`);
+      } else if (mode === 'quiz') {
+        navigate(`/study?tab=quiz&setId=${encodeURIComponent(setId)}`);
+      } else {
+        navigate(`/study?tab=flashcards&setId=${encodeURIComponent(setId)}`);
+      }
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Could not generate study set.');
+      setActionError(err instanceof Error ? err.message : 'Could not generate full lesson study set.');
     } finally {
       setGeneratingAction(null);
     }
@@ -141,18 +203,19 @@ export const LessonDetailPage: React.FC = () => {
       return;
     }
     const defsSpeech = lesson.keyTerms?.length
-      ? ` Key Definitions: ${lesson.keyTerms.map((t) => `${t.term}: ${t.definition}`).join('. ')}.`
+      ? ` Key Definitions: ${lesson.keyTerms
+          .slice(0, 5)
+          .map((t) => `${t.term}: ${t.definition}`)
+          .join('. ')}.`
       : '';
-    const realWorldSpeech = lesson.realWorldExamples?.length
-      ? ` Real-World Examples: ${lesson.realWorldExamples.join('. ')}.`
-      : '';
-    const cleanSpeech = `${lesson.code} ${lesson.title}. Objective: ${lesson.objective}. ${lesson.explanation}${defsSpeech}${realWorldSpeech}`;
-    speak(cleanSpeech);
+    const formulaSpeech = lesson.keyFormula ? ` Key formula: ${lesson.keyFormula}.` : '';
+    const cleanSpeech = `${lesson.title}. ${lesson.explanation}${formulaSpeech}${defsSpeech}`;
+    speak(cleanSpeech, { mode: 'important' });
     void toggleChecklistItem('try_tts_darkmode', true).catch(() => undefined);
   };
 
   return (
-    <div className="space-y-6 max-w-3xl mx-auto">
+    <div className="space-y-6 max-w-4xl mx-auto">
       {/* Breadcrumb + Completion Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
@@ -179,17 +242,23 @@ export const LessonDetailPage: React.FC = () => {
 
       {/* Header & Objective */}
       <header className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
           <span>{lesson.course}</span>
           <span>·</span>
           <span>Lesson {lesson.code}</span>
+          {lesson.depedAlignment && (
+            <>
+              <span>·</span>
+              <span className="tabular-nums">{lesson.depedAlignment.competencyCode}</span>
+            </>
+          )}
         </div>
 
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-neutral-100">
           {lesson.code} {lesson.title}
         </h1>
 
-        <div className="rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 p-4 space-y-2">
+        <div className="rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 p-4 space-y-2.5">
           <p className="text-xs font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
             Learning Objective
           </p>
@@ -203,11 +272,86 @@ export const LessonDetailPage: React.FC = () => {
             <MathInline text={lesson.keyFormula} />
           </div>
         </div>
+
+        {lesson.depedAlignment && (
+          <div className="rounded-2xl border border-stone-200/90 dark:border-neutral-800 bg-white/80 dark:bg-neutral-900/80 p-4 space-y-2.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <GraduationCap
+                  className="h-5 w-5 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <div className="space-y-1 min-w-0">
+                  <p className="text-xs font-semibold text-slate-500 dark:text-neutral-400">
+                    DepEd Curriculum Guide · {lesson.depedAlignment.track} · {lesson.depedAlignment.quarter}
+                  </p>
+                  <p className="text-sm sm:text-base font-medium text-slate-900 dark:text-neutral-100 leading-relaxed">
+                    <span className="font-bold text-blue-700 dark:text-blue-400 mr-1.5">
+                      MELC ({lesson.depedAlignment.competencyCode}):
+                    </span>
+                    <MathInline text={lesson.depedAlignment.learningCompetency} />
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setStandardsExpanded((s) => !s)}
+                className="min-h-[36px] px-3 rounded-xl text-xs font-semibold text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+              >
+                <span>{standardsExpanded ? 'Hide Standards' : 'DepEd Standards'}</span>
+                {standardsExpanded ? (
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+
+            {standardsExpanded && (
+              <div className="pt-2.5 border-t border-stone-200/80 dark:border-neutral-800 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                <div className="space-y-1">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                    Content Standard ({lesson.depedAlignment.courseTitle})
+                  </p>
+                  <p className="text-slate-700 dark:text-neutral-300 leading-relaxed">
+                    {lesson.depedAlignment.contentStandard}
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                    Performance Standard
+                  </p>
+                  <p className="text-slate-700 dark:text-neutral-300 leading-relaxed">
+                    {lesson.depedAlignment.performanceStandard}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Action Buttons Row */}
       <div className="flex flex-wrap items-center gap-2.5">
         <Button
+          size="sm"
+          loading={generatingAction === 'reviewer'}
+          disabled={generatingAction !== null && generatingAction !== 'reviewer'}
+          icon={<BookMarked className="h-4 w-4" />}
+          onClick={() => {
+            void handleOpenOrGenerateSet('reviewer');
+          }}
+        >
+          {generatingAction === 'reviewer'
+            ? 'Writing Reviewer...'
+            : fullReviewerSet
+            ? 'Open Full Reviewer'
+            : 'Full Reviewer'}
+        </Button>
+
+        <Button
+          variant="secondary"
           size="sm"
           loading={generatingAction === 'flashcards'}
           disabled={generatingAction !== null && generatingAction !== 'flashcards'}
@@ -216,7 +360,11 @@ export const LessonDetailPage: React.FC = () => {
             void handleOpenOrGenerateSet('flashcards');
           }}
         >
-          {existingLessonSet ? 'Open Flashcards' : 'Make Flashcards'}
+          {generatingAction === 'flashcards'
+            ? 'Building 35 Cards...'
+            : fullFlashcardsSet
+            ? `Full Flashcards (${fullFlashcardsSet.flashcards.length})`
+            : 'Full Flashcards (35)'}
         </Button>
 
         <Button
@@ -229,7 +377,20 @@ export const LessonDetailPage: React.FC = () => {
             void handleOpenOrGenerateSet('quiz');
           }}
         >
-          {existingLessonSet ? 'Quiz Me' : 'Generate & Quiz Me'}
+          {generatingAction === 'quiz'
+            ? 'Building 30 Quiz Items...'
+            : fullQuizSet
+            ? `Full Quiz (${fullQuizSet.quizQuestions.length})`
+            : 'Full Quiz (30)'}
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          icon={<Calculator className="h-4 w-4" />}
+          onClick={() => openCalculator()}
+        >
+          Calculator
         </Button>
 
         <Link to={`/ai?lessonId=${encodeURIComponent(lesson.id)}`}>
@@ -254,7 +415,7 @@ export const LessonDetailPage: React.FC = () => {
             icon={speaking ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             onClick={handleListenLesson}
           >
-            {ttsLoading ? 'Preparing Voice...' : speaking ? 'Stop Reading' : 'Listen'}
+            {ttsLoading ? 'Preparing Voice...' : speaking ? 'Stop Reading' : 'Listen Key Points'}
           </Button>
         )}
       </div>
@@ -281,24 +442,54 @@ export const LessonDetailPage: React.FC = () => {
         />
       </Card>
 
-      {/* Key Definitions & Terms */}
+      {/* Detailed Definitions, Symbols & SI Units */}
       {lesson.keyTerms && lesson.keyTerms.length > 0 && (
         <Card className="space-y-4">
-          <div className="flex items-center gap-2">
-            <BookMarked className="h-5 w-5 text-blue-700 dark:text-blue-400 shrink-0" aria-hidden="true" />
-            <h2 className="font-display text-lg font-bold text-slate-950 dark:text-neutral-100">
-              Key Definitions &amp; Terms
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BookMarked className="h-5 w-5 text-blue-700 dark:text-blue-400 shrink-0" aria-hidden="true" />
+              <h2 className="font-display text-lg font-bold text-slate-950 dark:text-neutral-100">
+                Detailed Definitions, Symbols &amp; Units
+              </h2>
+            </div>
+            <span className="text-xs font-semibold text-slate-500 dark:text-neutral-400 tabular-nums">
+              {lesson.keyTerms.length} core concepts
+            </span>
           </div>
           <dl className="divide-y divide-stone-200/80 dark:divide-neutral-800">
             {lesson.keyTerms.map((item, idx) => (
-              <div key={idx} className="py-3 first:pt-0 last:pb-0 space-y-1">
-                <dt className="text-sm sm:text-base font-bold text-slate-950 dark:text-neutral-100">
-                  <MathInline text={item.term} />
+              <div key={idx} className="py-3.5 first:pt-0 last:pb-0 space-y-1.5">
+                <dt className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <span className="text-sm sm:text-base font-bold text-slate-950 dark:text-neutral-100">
+                    <MathInline text={item.term} />
+                  </span>
+                  {(item.symbol || item.unit) && (
+                    <span className="text-xs font-medium text-blue-700 dark:text-sky-300 tabular-nums">
+                      {item.symbol && (
+                        <>
+                          Symbol: <MathInline text={item.symbol} />
+                        </>
+                      )}
+                      {item.symbol && item.unit && ' · '}
+                      {item.unit && (
+                        <>
+                          SI Unit: <MathInline text={item.unit} />
+                        </>
+                      )}
+                    </span>
+                  )}
                 </dt>
                 <dd className="font-lesson text-base text-slate-700 dark:text-neutral-300 leading-relaxed">
                   <MathInline text={item.definition} />
                 </dd>
+                {item.formulaLink && (
+                  <dd className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400 pt-0.5 overflow-x-auto no-scrollbar">
+                    <span className="font-semibold text-slate-700 dark:text-neutral-300 mr-1.5">
+                      Formula Connection:
+                    </span>
+                    <MathInline text={item.formulaLink} />
+                  </dd>
+                )}
               </div>
             ))}
           </dl>
@@ -311,7 +502,7 @@ export const LessonDetailPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <Globe2 className="h-5 w-5 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
             <h2 className="font-display text-lg font-bold text-slate-950 dark:text-neutral-100">
-              Real-World Explanations &amp; Applications
+              Philippine &amp; Real-World Applications
             </h2>
           </div>
           <ul className="space-y-3">
@@ -332,54 +523,187 @@ export const LessonDetailPage: React.FC = () => {
         </Card>
       )}
 
-      {/* Worked Example */}
-      <Card className="space-y-4">
-        <h2 className="font-display text-lg font-bold text-slate-950 dark:text-neutral-100">
-          Worked Example
-        </h2>
-        <div className="rounded-xl bg-[#FAF9F6] dark:bg-neutral-950 border border-stone-200 dark:border-neutral-800 p-4 space-y-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
-            Problem
-          </p>
-          <MathText
-            text={lesson.workedExample.problem}
-            className="font-lesson text-base text-slate-900 dark:text-neutral-100 leading-relaxed"
-          />
-        </div>
+      {/* Step-by-Step Worked Examples (Foundation, Standard & DepEd Exam Challenge) */}
+      {(() => {
+        const allExamples = [
+          lesson.workedExample,
+          ...(lesson.additionalExamples || []),
+        ];
+        const visibleExamples = showAllExamples
+          ? allExamples.map((ex, idx) => ({ ex, idx }))
+          : [{ ex: allExamples[activeExampleIdx] || allExamples[0], idx: activeExampleIdx }];
 
-        <ol className="space-y-2.5 pl-1">
-          {lesson.workedExample.solutionSteps.map((step, idx) => (
-            <li
-              key={idx}
-              className="flex items-start gap-3 text-base text-slate-800 dark:text-neutral-200 leading-relaxed"
-            >
-              <span className="h-6 w-6 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
-                {idx + 1}
-              </span>
-              <div className="min-w-0 flex-1 font-lesson">
-                <MathInline text={step} />
+        return (
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-950 dark:text-neutral-100">
+                  Step-by-Step Worked Examples ({allExamples.length})
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-neutral-400">
+                  Progress from core concept application to DepEd STEM exam-level problems
+                </p>
               </div>
-            </li>
-          ))}
-        </ol>
+              <div className="flex flex-wrap items-center gap-2">
+                {allExamples.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowAllExamples((v) => !v)}
+                  >
+                    {showAllExamples ? 'Tabbed View' : `Show All ${allExamples.length}`}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  icon={<Calculator className="h-3.5 w-3.5" />}
+                  onClick={() => openCalculator()}
+                >
+                  Verify with Calculator
+                </Button>
+              </div>
+            </div>
 
-        <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3.5 text-base font-semibold text-emerald-900 dark:text-emerald-200 overflow-x-auto max-w-full min-w-0">
-          Final Answer: <MathInline text={lesson.workedExample.finalAnswer} />
-        </div>
-      </Card>
+            {!showAllExamples && allExamples.length > 1 && (
+              <div
+                role="tablist"
+                aria-label="Worked examples selector"
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
+              >
+                {allExamples.map((ex, idx) => {
+                  const active = idx === activeExampleIdx;
+                  const shortLabel =
+                    ex.difficulty === 'DepEd Exam Challenge'
+                      ? `Example ${idx + 1} · Exam Challenge`
+                      : ex.difficulty === 'Standard'
+                      ? `Example ${idx + 1} · Standard`
+                      : `Example ${idx + 1} · Core`;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setActiveExampleIdx(idx)}
+                      className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        active
+                          ? 'bg-blue-700 text-white dark:bg-sky-500 dark:text-slate-950 shadow-xs'
+                          : 'bg-stone-100 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300 hover:bg-stone-200/80 dark:hover:bg-neutral-700'
+                      }`}
+                    >
+                      {shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="space-y-6">
+              {visibleExamples.map(({ ex, idx }) => (
+                <div
+                  key={idx}
+                  className="space-y-4 pt-4 border-t border-stone-200/80 dark:border-neutral-800 first:border-t-0 first:pt-0"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-neutral-100">
+                      {ex.title || `Worked Example ${idx + 1}`}
+                    </h3>
+                    {ex.difficulty && (
+                      <span className="text-xs font-semibold text-blue-700 dark:text-sky-300">
+                        {ex.difficulty}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl bg-[#FAF9F6] dark:bg-neutral-950 border border-stone-200 dark:border-neutral-800 p-4 space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                      Problem
+                    </p>
+                    <MathText
+                      text={ex.problem}
+                      className="font-lesson text-base text-slate-900 dark:text-neutral-100 leading-relaxed"
+                    />
+                  </div>
+
+                  <ol className="space-y-2.5 pl-1">
+                    {ex.solutionSteps.map((step, sIdx) => (
+                      <li
+                        key={sIdx}
+                        className="flex items-start gap-3 text-base text-slate-800 dark:text-neutral-200 leading-relaxed"
+                      >
+                        <span className="h-6 w-6 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                          {sIdx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1 font-lesson">
+                          <MathInline text={step} />
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+
+                  <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3.5 text-base font-semibold text-emerald-900 dark:text-emerald-200 overflow-x-auto max-w-full min-w-0">
+                    Final Answer: <MathInline text={ex.finalAnswer} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        );
+      })()}
+
+      {/* Common Mistakes & DepEd Exam Tips */}
+      {lesson.commonMistakes && lesson.commonMistakes.length > 0 && (
+        <Card className="space-y-3.5 border-amber-200/80 dark:border-amber-900/50 bg-amber-50/35 dark:bg-amber-950/15">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+            <h2 className="font-display text-lg font-bold text-slate-950 dark:text-neutral-100">
+              Common Mistakes &amp; DepEd Exam Tips
+            </h2>
+          </div>
+          <ul className="space-y-2.5">
+            {lesson.commonMistakes.map((tip, idx) => (
+              <li
+                key={idx}
+                className="flex items-start gap-2.5 font-lesson text-sm sm:text-base text-slate-800 dark:text-neutral-200 leading-relaxed"
+              >
+                <span className="font-bold text-amber-700 dark:text-amber-400 shrink-0 tabular-nums">
+                  {idx + 1}.
+                </span>
+                <div className="min-w-0 flex-1">
+                  <MathInline text={tip} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {/* Interactive Physics Practice Activity */}
       <LessonInteractiveActivity lesson={lesson} />
 
-      {/* 2 Quick Check Questions */}
+      {/* Quick Check Questions + Full Quiz Upsell */}
       <Card className="space-y-5">
-        <div>
-          <h2 className="font-display text-lg font-bold text-slate-950 dark:text-neutral-100">
-            Quick Check Questions
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-neutral-400">
-            Test your understanding before moving on. Kaya mo &apos;yan!
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-950 dark:text-neutral-100">
+              Quick Check Questions
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-neutral-400">
+              Test your understanding first, then launch the 30-question Full Lesson Quiz or 35-card Deck below.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            icon={<Calculator className="h-3.5 w-3.5" />}
+            onClick={() => openCalculator()}
+          >
+            Open Calculator
+          </Button>
         </div>
 
         <div className="space-y-6">
@@ -450,6 +774,41 @@ export const LessonDetailPage: React.FC = () => {
               </div>
             );
           })}
+        </div>
+
+        <div className="pt-3 border-t border-stone-200/80 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400">
+            Want comprehensive exam practice for {lesson.code}? Generate a 30-item mixed quiz or 35 flashcards.
+          </p>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              loading={generatingAction === 'quiz'}
+              disabled={generatingAction !== null && generatingAction !== 'quiz'}
+              icon={<ClipboardList className="h-4 w-4" />}
+              onClick={() => {
+                void handleOpenOrGenerateSet('quiz');
+              }}
+            >
+              {fullQuizSet ? `Open Full Quiz (${fullQuizSet.quizQuestions.length})` : 'Full 30-Item Quiz'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              loading={generatingAction === 'flashcards'}
+              disabled={generatingAction !== null && generatingAction !== 'flashcards'}
+              icon={<Layers className="h-4 w-4" />}
+              onClick={() => {
+                void handleOpenOrGenerateSet('flashcards');
+              }}
+            >
+              {fullFlashcardsSet
+                ? `Open Deck (${fullFlashcardsSet.flashcards.length})`
+                : 'Full 35-Card Deck'}
+            </Button>
+          </div>
         </div>
       </Card>
 

@@ -650,6 +650,8 @@ async function handleGenerateStudySetPost(
       course?: unknown;
       extractedText?: unknown;
       focus?: unknown;
+      questionCount?: unknown;
+      cardCount?: unknown;
     };
     try {
       body = (await request.json()) as typeof body;
@@ -672,30 +674,71 @@ async function handleGenerateStudySetPost(
     }
 
     const safeFocus =
-      body.focus === "flashcards" || body.focus === "reviewer" || body.focus === "quiz"
+      body.focus === "flashcards" ||
+      body.focus === "full_flashcards" ||
+      body.focus === "reviewer" ||
+      body.focus === "full_reviewer" ||
+      body.focus === "quiz" ||
+      body.focus === "full_quiz"
         ? body.focus
         : "all";
-    const safeContent = redact(body.extractedText).slice(0, 35000);
+    const safeContent = redact(body.extractedText).slice(0, 65000);
+    const isFullQuiz = safeFocus === "full_quiz";
+    const isFullFlashcards = safeFocus === "full_flashcards";
+    const isFullReviewer = safeFocus === "full_reviewer";
+    const isReviewerFocus = isFullReviewer || safeFocus === "reviewer";
 
-    const focusHint =
-      safeFocus === "flashcards"
-        ? "Prioritize high-yield active-recall flashcards (10-12 cards)."
-        : safeFocus === "quiz"
-        ? "Prioritize a strong 8-10 question mixed quiz."
-        : safeFocus === "reviewer"
-        ? "Prioritize a thorough one-page structured reviewer summary with worked formulas."
-        : "Balance reviewer summary, flashcards, and mixed quiz questions evenly.";
+    const requestedCount = isFullFlashcards
+      ? 6
+      : isFullReviewer
+      ? 12
+      : typeof body.questionCount === "number" && Number.isFinite(body.questionCount)
+      ? Math.min(45, Math.max(6, Math.round(body.questionCount)))
+      : isFullQuiz
+      ? 30
+      : safeFocus === "quiz"
+      ? 25
+      : safeFocus === "reviewer"
+      ? 12
+      : 20;
 
-    const systemInstruction =
-      'You are creating DepEd Grade 12 Physics study materials (Physics 1, 2, or 3). Wrap mathematical formulas in $...$ KaTeX syntax. Based strictly on the provided Study Material, generate: (1) a concise, well-organized one-page reviewer summary with key formulas and SI units; (2) 8 to 12 high-yield Q&A flashcards; (3) 6 to 10 mixed quiz questions combining type "mcq" (4 choices, 0-based correctIndex), type "true_false" (choices ["True", "False"], correctIndex 0 or 1), and type "short_answer" (choices [], correctIndex 0, acceptableAnswers array with 1-3 concise accepted answers such as a physics term or value with/without unit), plus a clear 1-2 sentence explanation for each. Never invent personal data.';
+    const requestedCardCount =
+      typeof body.cardCount === "number" && Number.isFinite(body.cardCount)
+        ? Math.min(50, Math.max(6, Math.round(body.cardCount)))
+        : isFullFlashcards
+        ? 35
+        : safeFocus === "flashcards"
+        ? 25
+        : isFullQuiz
+        ? 6
+        : isFullReviewer
+        ? 15
+        : 20;
+
+    const focusHint = isFullQuiz
+      ? `FULL QUIZ MODE: Create ${requestedCount} varied non-repetitive questions across the entire document (~60% mcq, ~20% true_false, ~20% short_answer) with 6 recap flashcards.`
+      : isFullFlashcards
+      ? `FULL FLASHCARD MODE: Create ${requestedCardCount} distinct active-recall flashcards across the entire document with 6 recap quiz questions.`
+      : isReviewerFocus
+      ? `FULL DETAILED REVIEWER MODE: Write an exhaustive, comprehensive, exam-ready Full Detailed Reviewer ("reviewerSummary", aim 1500-3200 words) covering EVERY topic, definition, law, formula with SI units, worked examples, exam traps, and key takeaways from the document, plus ${requestedCardCount} flashcards and ${requestedCount} quiz questions.`
+      : safeFocus === "quiz"
+      ? `Create a ${requestedCount}-question mixed quiz across the document, plus a detailed reviewer and ${requestedCardCount} flashcards.`
+      : safeFocus === "flashcards"
+      ? `Prioritize ${requestedCardCount} high-yield flashcards and ${requestedCount} mixed quiz questions.`
+      : `Create a detailed multi-section reviewer, ${requestedCardCount} flashcards, and ${requestedCount} mixed quiz questions.`;
+
+    const systemInstruction = isReviewerFocus
+      ? 'You are creating an EXHAUSTIVE FULL DETAILED REVIEWER strictly grounded in the provided Study Material. Wrap inline formulas in $...$ and standalone equations on one line in $$...$$ (NO markdown tables, NO multi-line $$...$$). Organize "reviewerSummary" (1500-3200 words, strictly <26000 chars) with: ## Core Overview & Big Picture, ## Detailed Topic-by-Topic Breakdown (with ### subheadings for every major concept), ## Complete Formula & Law Reference (with variable meanings & SI units), ## Worked Examples & Step-by-Step Applications, ## Common Mistakes & Exam Traps, and ## High-Yield Exam Checklist & Key Takeaways. Also include supporting flashcards and mixed quizQuestions ("mcq", "true_false", "short_answer"). Never invent personal data.'
+      : `You are creating comprehensive study materials strictly based on the provided Study Material (Physics 1-3 / Grade 12 standards when applicable). Wrap formulas in $...$ KaTeX syntax (no markdown tables). Generate: (1) a detailed multi-section reviewerSummary with ## headings, concepts, formulas, SI units, and takeaways; (2) ${requestedCardCount} high-yield Q&A flashcards; (3) ${requestedCount} mixed quiz questions ("mcq", "true_false", "short_answer") with explanations. Never invent personal data.`;
 
     const responseSchema = {
       type: "OBJECT",
       properties: {
         reviewerSummary: {
           type: "STRING",
-          description:
-            "Clear Grade 12 Physics one-page reviewer summary with $...$ formulas and SI units.",
+          description: isReviewerFocus
+            ? "Exhaustive multi-section Full Detailed Reviewer (1500-3200 words) with ## and ### headings, $...$ and single-line $$...$$ formulas, SI units, worked examples, exam traps, and key takeaways."
+            : "Detailed multi-section study reviewer with ## headings, $...$ formulas, and SI units.",
         },
         flashcards: {
           type: "ARRAY",
@@ -799,7 +842,7 @@ async function handleGenerateStudySetPost(
 
     const flashcards = (parsed.flashcards || [])
       .filter((c) => c?.front && c?.back)
-      .slice(0, 20)
+      .slice(0, 50)
       .map((c) => ({
         front: String(c.front).trim().slice(0, 500),
         back: String(c.back).trim().slice(0, 1000),
@@ -807,7 +850,7 @@ async function handleGenerateStudySetPost(
 
     const quizQuestions = (parsed.quizQuestions || [])
       .filter((q) => q?.question)
-      .slice(0, 15)
+      .slice(0, 45)
       .map((q) => {
         const qType =
           q.type === "true_false" || q.type === "short_answer" || q.type === "mcq"
@@ -903,7 +946,10 @@ async function handleGenerateStudySetPost(
 }
 
 function formatPhysicsTextForSpeech(raw: string): string {
-  return raw
+  const normalized = raw
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\[redacted-[^\]]+\]|\[student\]|\[\d+(?:,\s*\d+)*\]/gi, " ")
     .replace(/\$\$/g, " ")
     .replace(/\$/g, "")
     .replace(/\\(?:left|right|displaystyle|quad|qquad|,|;)\b/g, " ")
@@ -945,6 +991,10 @@ function formatPhysicsTextForSpeech(raw: string): string {
     .replace(/\bkm\/h\b/gi, "kilometers per hour")
     .replace(/\brad\/s\^\{?2\}?/gi, "radians per second squared")
     .replace(/\brad\/s\b/gi, "radians per second")
+    .replace(/\bJ\/s\b/g, "joules per second")
+    .replace(/\bN\/m\b/g, "newtons per meter")
+    .replace(/\bN\/C\b/g, "newtons per coulomb")
+    .replace(/\bkg\/m\^\{?3\}?|\bkg\/m³/gi, "kilograms per cubic meter")
     .replace(/\^\{?2\}?/g, " squared")
     .replace(/\^\{?3\}?/g, " cubed")
     .replace(/\^\{(-?\d+)\}/g, " to the power of $1")
@@ -954,13 +1004,22 @@ function formatPhysicsTextForSpeech(raw: string): string {
     .replace(/\s*=\s*/g, " equals ")
     .replace(/\s*\+\s*/g, " plus ")
     .replace(/(\d)\s*-\s*(\d)/g, "$1 minus $2")
-    .replace(/\s*\/\s*/g, " divided by ")
+    .replace(/\band\/or\b/gi, "or")
+    .replace(/\b([A-Za-z]{2,})\s*\/\s*([A-Za-z]{2,})\b/g, "$1 or $2")
+    .replace(/([A-Za-z0-9)])\s*\/\s*([A-Za-z0-9(])/g, "$1 divided by $2")
     .replace(/[{}]/g, " ")
     .replace(/[*#_`~|]/g, " ")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 2600);
+    .trim();
+
+  if (normalized.length <= 2600) return normalized;
+  const sliced = normalized.slice(0, 2600);
+  const lastStop = Math.max(sliced.lastIndexOf(". "), sliced.lastIndexOf("! "), sliced.lastIndexOf("? "));
+  if (lastStop > 1800) {
+    return sliced.slice(0, lastStop + 1).trim();
+  }
+  const lastSpace = sliced.lastIndexOf(" ");
+  return (lastSpace > 1800 ? sliced.slice(0, lastSpace) : sliced).trim();
 }
 
 function wrapRawPcmAsWavBytes(

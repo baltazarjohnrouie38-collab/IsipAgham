@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { ArrowLeft, Moon, Sigma, Sun } from 'lucide-react';
+import { ArrowLeft, Calculator, Moon, Sigma, Sun } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { IosAuthTransition } from './components/ui/IosAuthTransition';
@@ -9,8 +9,10 @@ import { IosLaunchEffect } from './components/ui/IosLaunchEffect';
 import { Logo } from './components/ui/Logo';
 import { InteractiveCursor } from './components/ui/InteractiveCursor';
 import { OfflineBanner } from './components/ui/OfflineBanner';
+import { PhysicsCalculatorModal } from './components/ui/PhysicsCalculatorModal';
 import { PageSkeleton } from './components/ui/Skeleton';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { CalculatorProvider, useCalculator } from './contexts/CalculatorContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -32,6 +34,7 @@ const NotificationsPage = lazy(pageLoaders.notifications);
 
 const OfflineGuestLessonShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { darkMode, toggleDarkMode } = useTheme();
+  const { isOpen: calculatorOpen, toggleCalculator } = useCalculator();
   const isOnline = useOnlineStatus();
 
   return (
@@ -58,6 +61,20 @@ const OfflineGuestLessonShell: React.FC<{ children: React.ReactNode }> = ({ chil
             />
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleCalculator}
+              aria-label="Open Physics Calculator"
+              title="Personal Physics Calculator"
+              className={`h-9 w-9 sm:w-auto sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                calculatorOpen
+                  ? 'liquid-lens-active'
+                  : 'bg-white/60 dark:bg-white/10 border-white/70 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:text-[#007AFF] dark:hover:text-sky-400'
+              }`}
+            >
+              <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Calculator</span>
+            </button>
             <Link
               to="/formulas"
               aria-label="Quick Formulas"
@@ -330,14 +347,17 @@ export default function App() {
     <ErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
-          <InteractiveCursor />
-          <IosLaunchEffect />
-          <IosAuthTransition />
-          <IosDynamicIsland />
-          <BrowserRouter basename={import.meta.env.BASE_URL}>
-            <RouteSeoSync />
-            <AppRoutes />
-          </BrowserRouter>
+          <CalculatorProvider>
+            <InteractiveCursor />
+            <IosLaunchEffect />
+            <IosAuthTransition />
+            <IosDynamicIsland />
+            <BrowserRouter basename={import.meta.env.BASE_URL}>
+              <RouteSeoSync />
+              <AppRoutes />
+            </BrowserRouter>
+            <PhysicsCalculatorModal />
+          </CalculatorProvider>
         </AuthProvider>
       </ThemeProvider>
     </ErrorBoundary>

@@ -134,8 +134,8 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && isValidCourse(data.course)
         && data.reviewerSummary is string && data.reviewerSummary.size() >= 1 && data.reviewerSummary.size() <= 30000
-        && data.flashcards is list && data.flashcards.size() <= 30 && (data.flashcards.size() == 0 || data.flashcards[0] is map)
-        && data.quizQuestions is list && data.quizQuestions.size() <= 30 && (data.quizQuestions.size() == 0 || data.quizQuestions[0] is map)
+        && data.flashcards is list && data.flashcards.size() <= 50 && (data.flashcards.size() == 0 || data.flashcards[0] is map)
+        && data.quizQuestions is list && data.quizQuestions.size() <= 50 && (data.quizQuestions.size() == 0 || data.quizQuestions[0] is map)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -169,13 +169,29 @@ service cloud.firestore {
 
     function isValidAiMessage(data) {
       return data.keys().hasAll(['id', 'userId', 'role', 'content', 'createdAt'])
-        && data.keys().hasOnly(['id', 'userId', 'role', 'content', 'materialTitle', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'sessionId', 'role', 'content', 'materialTitle', 'createdAt'])
         && isValidId(data.id)
         && data.userId is string && data.userId == request.auth.uid && isValidId(data.userId)
+        && (!('sessionId' in data) || isValidId(data.sessionId))
         && data.role is string && data.role in ['user', 'assistant']
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 20000
         && (!('materialTitle' in data) || (data.materialTitle is string && data.materialTitle.size() <= 160))
         && data.createdAt is timestamp;
+    }
+
+    function isValidAiChatSession(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'course', 'contextKey', 'contextLabel', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.userId is string && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && (!('course' in data) || isValidCourse(data.course))
+        && (!('contextKey' in data) || (data.contextKey is string && data.contextKey.size() <= 120))
+        && (!('contextLabel' in data) || (data.contextLabel is string && data.contextLabel.size() <= 160))
+        && (!('lastMessagePreview' in data) || (data.lastMessagePreview is string && data.lastMessagePreview.size() <= 240))
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidVisualizerScenario(data) {
@@ -221,17 +237,11 @@ service cloud.firestore {
       allow delete: if isValidId(userId) && isOwner(userId);
     }
 
-    function hasJoinedLeaderboard() {
-      return isSignedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.leaderboardJoined == true;
-    }
-
-    // Public Global Leadership Board (nickname + avatarUrl + XP only, zero PII; requires explicit opt-in)
+    // Public Global Leadership Board (nickname + avatarUrl + XP only, zero PII; readable by signed-in learners, joining remains opt-in)
     // Every document in /leaderboard enforces joined == true on create and update.
     match /leaderboard/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || (hasJoinedLeaderboard() && resource.data.joined == true));
-      allow list: if hasJoinedLeaderboard() && (resource.data.xp >= 0 || resource.data.weeklyXp >= 0);
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || resource.data.joined == true);
+      allow list: if isSignedIn() && (resource.data.xp >= 0 || resource.data.weeklyXp >= 0);
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidLeaderboardEntry(incoming())
@@ -329,6 +339,28 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(messageId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    // AI Assistant Chat Sessions (Multi-thread chat history per user)
+    match /aiChatSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(sessionId)
+        && isSignedIn()
+        && isValidAiChatSession(incoming())
+        && incoming().id == sessionId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sessionId)
+        && isSignedIn()
+        && existing().userId == request.auth.uid
+        && isValidAiChatSession(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'course', 'contextKey', 'contextLabel', 'lastMessagePreview', 'messageCount', 'updatedAt']);
+      allow delete: if isValidId(sessionId) && isSignedIn() && existing().userId == request.auth.uid;
     }
 
     // Custom 3D Visualizer Scenarios

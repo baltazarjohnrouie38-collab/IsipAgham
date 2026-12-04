@@ -284,17 +284,18 @@ app.post('/api/generate-study-set', requireAuth, aiLimiter, async (req: Authenti
       focus === 'flashcards' ||
       focus === 'full_flashcards' ||
       focus === 'reviewer' ||
+      focus === 'full_reviewer' ||
       focus === 'quiz' ||
       focus === 'full_quiz'
         ? focus
         : 'all';
     const safeQuestionCount =
       typeof questionCount === 'number' && Number.isFinite(questionCount)
-        ? Math.min(25, Math.max(6, Math.round(questionCount)))
+        ? Math.min(45, Math.max(6, Math.round(questionCount)))
         : undefined;
     const safeCardCount =
       typeof cardCount === 'number' && Number.isFinite(cardCount)
-        ? Math.min(30, Math.max(6, Math.round(cardCount)))
+        ? Math.min(50, Math.max(6, Math.round(cardCount)))
         : undefined;
 
     const generated = await generateStudySetFromMaterial({
@@ -525,7 +526,7 @@ self.addEventListener('activate', (event) => {
   });
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
-  server.requestTimeout = 120_000;
+  server.requestTimeout = 150_000;
 }
 
 void startServer();

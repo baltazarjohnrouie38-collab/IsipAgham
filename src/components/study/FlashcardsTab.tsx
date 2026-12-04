@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  BookMarked,
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   FileText,
   FileUp,
   Image as ImageIcon,
@@ -19,7 +21,11 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { NATURAL_VOICE_OPTIONS, useSpeech } from '../../hooks/useSpeech';
+import {
+  NATURAL_VOICE_OPTIONS,
+  useSpeech,
+  type SpeechFilterMode,
+} from '../../hooks/useSpeech';
 import {
   extractDocumentApi,
   generateStudySetApi,
@@ -39,6 +45,7 @@ import {
   saveStudySet,
   sortFlashcardsBySM2Priority,
   updateStudySetFlashcards,
+  updateStudySetReviewerSummary,
 } from '../../lib/studyService';
 import type {
   FlashcardItem,
@@ -51,6 +58,7 @@ import type {
 import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EquationKeyboard } from '../ui/EquationKeyboard';
 import { Input, Select, Textarea } from '../ui/Input';
 import { MathText } from '../ui/MathText';
 
@@ -64,7 +72,7 @@ interface FlashcardsTabProps {
 }
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-type CardCountOption = 15 | 20 | 25 | 30;
+type CardCountOption = 20 | 30 | 35 | 40 | 50;
 type BuilderSourceMode = 'saved' | 'file' | 'text';
 
 interface CrossDeckCard {
@@ -190,16 +198,25 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
   } = useSpeech();
   const [searchParams] = useSearchParams();
 
-  const [viewMode, setViewMode] = useState<'flashcards' | 'reviewer' | 'sets'>(
-    searchParams.get('view') === 'sets' ? 'sets' : 'flashcards'
-  );
+  const [viewMode, setViewMode] = useState<'flashcards' | 'reviewer' | 'sets'>(() => {
+    const viewParam = searchParams.get('view');
+    if (viewParam === 'sets') return 'sets';
+    if (viewParam === 'reviewer') return 'reviewer';
+    return 'flashcards';
+  });
   const [reviewAllDueMode, setReviewAllDueMode] = useState(false);
   const [smartPrioritySort, setSmartPrioritySort] = useState(true);
+  const [expandingReviewer, setExpandingReviewer] = useState(false);
+  const [copiedReviewer, setCopiedReviewer] = useState(false);
 
   useEffect(() => {
-    if (searchParams.get('view') === 'sets') {
+    const viewParam = searchParams.get('view');
+    if (viewParam === 'sets') {
       setReviewAllDueMode(false);
       setViewMode('sets');
+    } else if (viewParam === 'reviewer') {
+      setReviewAllDueMode(false);
+      setViewMode('reviewer');
     }
   }, [searchParams]);
 
@@ -221,6 +238,10 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
   const [editingCardMode, setEditingCardMode] = useState<'none' | 'add' | 'edit'>('none');
   const [cardFrontDraft, setCardFrontDraft] = useState('');
   const [cardBackDraft, setCardBackDraft] = useState('');
+  const [activeCardField, setActiveCardField] = useState<'front' | 'back'>('front');
+  const [cardKeyboardOpen, setCardKeyboardOpen] = useState(true);
+  const cardFrontRef = useRef<HTMLTextAreaElement | null>(null);
+  const cardBackRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Full Flashcard Set Generator state
   const [builderOpen, setBuilderOpen] = useState(studySets.length === 0);
@@ -233,12 +254,14 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [localImagePreviewUrl, setLocalImagePreviewUrl] = useState<string | null>(null);
   const [pastedText, setPastedText] = useState('');
-  const [cardCount, setCardCount] = useState<CardCountOption>(25);
+  const [cardCount, setCardCount] = useState<CardCountOption>(35);
   const [generatingDeck, setGeneratingDeck] = useState(false);
   const [builderStatus, setBuilderStatus] = useState<string | null>(null);
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [showSourceImage, setShowSourceImage] = useState(false);
+  const [builderKeyboardOpen, setBuilderKeyboardOpen] = useState(false);
   const builderFileInputRef = useRef<HTMLInputElement | null>(null);
+  const builderTextRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (materials.length > 0 && !materials.some((m) => m.id === selectedMaterialId)) {
@@ -545,16 +568,17 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
           </div>
         </div>
 
-        <div className="w-full sm:w-52 shrink-0">
+        <div className="w-full sm:w-56 shrink-0">
           <Select
             label="Deck Size"
             value={String(cardCount)}
             onChange={(e) => setCardCount(Number(e.target.value) as CardCountOption)}
           >
-            <option value="15">15 Cards (Standard)</option>
-            <option value="20">20 Cards (Expanded)</option>
-            <option value="25">25 Cards (Full Set)</option>
-            <option value="30">30 Cards (Comprehensive)</option>
+            <option value="20">20 Cards (Standard)</option>
+            <option value="30">30 Cards (Expanded)</option>
+            <option value="35">35 Cards (Full Set)</option>
+            <option value="40">40 Cards (Comprehensive)</option>
+            <option value="50">50 Cards (Complete Mastery)</option>
           </Select>
         </div>
       </div>
@@ -701,13 +725,25 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                 ) : null}
               </div>
             ) : (
-              <Textarea
-                label="Paste Text / Notes / Reading Passage"
-                placeholder="Paste your lecture notes, reviewer text, or study guide here..."
-                value={pastedText}
-                onChange={(e) => setPastedText(e.target.value)}
-                rows={5}
-              />
+              <div className="space-y-2.5">
+                <Textarea
+                  ref={builderTextRef}
+                  label="Paste Text / Notes / Reading Passage"
+                  placeholder="Paste your lecture notes, reviewer text, or study guide here..."
+                  value={pastedText}
+                  onChange={(e) => setPastedText(e.target.value)}
+                  rows={5}
+                />
+                <EquationKeyboard
+                  targetRef={builderTextRef}
+                  value={pastedText}
+                  onChange={setPastedText}
+                  open={builderKeyboardOpen}
+                  onToggleOpen={() => setBuilderKeyboardOpen((o) => !o)}
+                  fieldLabel="Notes Text"
+                  compact
+                />
+              </div>
             )}
           </>
         )}
@@ -744,7 +780,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
               Create a Full Flashcard Set
             </h2>
             <p className="text-sm text-slate-600 dark:text-neutral-400">
-              Upload a photo of your notes, PDF, DOCX, PPTX, or paste text below to generate a complete 15–30 card SM-2 deck.
+              Upload a photo of your notes, PDF, DOCX, PPTX, or paste text below to generate a complete 20–50 card SM-2 deck.
             </p>
           </div>
           <Button variant="outline" size="sm" onClick={onGoToMaterials}>
@@ -768,13 +804,62 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
   ).length;
   const strugglingInActiveSet = activeSet.flashcards.filter((c) => isStrugglingCard(c)).length;
 
-  const handleListen = (text: string) => {
+  const handleListen = (text: string, mode: SpeechFilterMode = 'important') => {
     if (speaking || ttsLoading) {
       stop();
       return;
     }
-    speak(text);
+    speak(text, { mode });
     void toggleChecklistItem('try_tts_darkmode', true).catch(() => undefined);
+  };
+
+  const handleBuildFullReviewerForActiveSet = async () => {
+    if (!activeSet) return;
+    setExpandingReviewer(true);
+    setErrorMsg(null);
+    setFeedback(null);
+    try {
+      const sourceText =
+        activeSourceMaterial?.extractedText ||
+        [
+          `Topic: ${activeSet.title}`,
+          activeSet.reviewerSummary,
+          ...activeSet.flashcards.map((c) => `${c.front}\n${c.back}`),
+        ]
+          .filter(Boolean)
+          .join('\n\n');
+
+      if (sourceText.trim().length < 20) {
+        setErrorMsg('Not enough source notes found to build a Full Detailed Reviewer.');
+        return;
+      }
+
+      const generated = await generateStudySetApi({
+        title: activeSet.title,
+        course: activeSet.course,
+        extractedText: sourceText,
+        focus: 'full_reviewer',
+      });
+      await updateStudySetReviewerSummary(activeSet.id, generated.reviewerSummary);
+      setFeedback('Built Full Detailed Reviewer with topic breakdowns, formulas, worked examples, and exam traps.');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not build Full Detailed Reviewer right now.'
+      );
+    } finally {
+      setExpandingReviewer(false);
+    }
+  };
+
+  const handleCopyReviewer = async () => {
+    if (!activeSet?.reviewerSummary || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(activeSet.reviewerSummary);
+      setCopiedReviewer(true);
+      window.setTimeout(() => setCopiedReviewer(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
   };
 
   const handleRateCard = async (rating: SM2Rating) => {
@@ -890,6 +975,8 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
     setEditingCardMode('add');
     setCardFrontDraft('');
     setCardBackDraft('');
+    setActiveCardField('front');
+    setCardKeyboardOpen(true);
   };
 
   const openEditCard = () => {
@@ -897,6 +984,8 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
     setEditingCardMode('edit');
     setCardFrontDraft(activeItem.card.front);
     setCardBackDraft(activeItem.card.back);
+    setActiveCardField('front');
+    setCardKeyboardOpen(true);
   };
 
   const handleSaveCardEdit = async (e: React.FormEvent) => {
@@ -909,6 +998,11 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
       editingCardMode === 'edit' && activeItem
         ? studySets.find((s) => s.id === activeItem.setId) || activeSet
         : activeSet;
+
+    if (editingCardMode === 'add' && targetSet.flashcards.length >= 50) {
+      setErrorMsg('Each flashcard set supports up to 50 cards. Create a new deck or edit an existing card.');
+      return;
+    }
 
     setSavingCard(true);
     setErrorMsg(null);
@@ -1297,50 +1391,76 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-200 dark:border-neutral-800">
             <div>
               <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
-                {activeSet.title} — Reviewer
+                {activeSet.title} — Full Reviewer
               </h2>
               <p className="text-xs text-slate-500 dark:text-neutral-400">
-                {activeSet.course} · Key formulas, concepts, and SI units
+                {activeSet.course} · Core concepts, formulas, worked examples &amp; exam traps (voice reads key points only)
               </p>
             </div>
 
-            {ttsSupported && (
-              <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
-                <select
-                  aria-label="Natural voice"
-                  value={voice}
-                  onChange={(e) => setVoice(e.target.value as NaturalVoiceName)}
-                  className="min-h-[40px] w-full sm:w-auto max-w-full min-w-0 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 text-xs font-semibold text-slate-800 dark:text-neutral-200"
-                >
-                  {NATURAL_VOICE_OPTIONS.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Speech speed"
-                  value={rate}
-                  onChange={(e) => setRate(Number(e.target.value))}
-                  className="min-h-[40px] max-w-full min-w-0 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 text-xs font-semibold text-slate-800 dark:text-neutral-200"
-                >
-                  <option value={0.85}>0.85x Speed</option>
-                  <option value={1}>1.0x Normal</option>
-                  <option value={1.15}>1.15x Fast</option>
-                </select>
-                <Button
-                  variant={speaking || ttsLoading ? 'danger' : 'outline'}
-                  size="sm"
-                  loading={ttsLoading}
-                  icon={speaking ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                  onClick={() =>
-                    handleListen(`${activeSet.title}. ${activeSet.reviewerSummary}`)
-                  }
-                >
-                  {ttsLoading ? 'Preparing...' : speaking ? 'Stop Reading' : 'Read Aloud'}
-                </Button>
-              </div>
-            )}
+            <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={expandingReviewer}
+                icon={<BookMarked className="h-4 w-4" />}
+                onClick={() => {
+                  void handleBuildFullReviewerForActiveSet();
+                }}
+              >
+                {expandingReviewer ? 'Writing Full Reviewer...' : 'Rebuild Full Reviewer'}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                icon={copiedReviewer ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                onClick={() => {
+                  void handleCopyReviewer();
+                }}
+              >
+                {copiedReviewer ? 'Copied' : 'Copy'}
+              </Button>
+              {ttsSupported && (
+                <>
+                  <select
+                    aria-label="Natural voice"
+                    value={voice}
+                    onChange={(e) => setVoice(e.target.value as NaturalVoiceName)}
+                    className="min-h-[40px] w-full sm:w-auto max-w-full min-w-0 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 text-xs font-semibold text-slate-800 dark:text-neutral-200"
+                  >
+                    {NATURAL_VOICE_OPTIONS.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Speech speed"
+                    value={rate}
+                    onChange={(e) => setRate(Number(e.target.value))}
+                    className="min-h-[40px] max-w-full min-w-0 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 text-xs font-semibold text-slate-800 dark:text-neutral-200"
+                  >
+                    <option value={0.85}>0.85x Speed</option>
+                    <option value={1}>1.0x Normal</option>
+                    <option value={1.15}>1.15x Fast</option>
+                  </select>
+                  <Button
+                    variant={speaking || ttsLoading ? 'danger' : 'outline'}
+                    size="sm"
+                    loading={ttsLoading}
+                    aria-label="Read key points aloud"
+                    icon={speaking ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                    onClick={() =>
+                      handleListen(`${activeSet.title}. ${activeSet.reviewerSummary}`, 'important')
+                    }
+                  >
+                    {ttsLoading ? 'Preparing...' : speaking ? 'Stop Reading' : 'Read Key Points'}
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
           {speechError && (
             <AlertBanner tone="warning" title="Voice Notice">
@@ -1425,20 +1545,32 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
               </div>
               <form onSubmit={handleSaveCardEdit} className="space-y-3">
                 <Textarea
+                  ref={cardFrontRef}
                   label="Front (Question / Prompt — supports $LaTeX$)"
                   value={cardFrontDraft}
+                  onFocus={() => setActiveCardField('front')}
                   onChange={(e) => setCardFrontDraft(e.target.value)}
                   rows={2}
                   required
                 />
                 <Textarea
+                  ref={cardBackRef}
                   label="Back (Answer & Units — supports $LaTeX$)"
                   value={cardBackDraft}
+                  onFocus={() => setActiveCardField('back')}
                   onChange={(e) => setCardBackDraft(e.target.value)}
                   rows={3}
                   required
                 />
-                <div className="flex items-center gap-2">
+                <EquationKeyboard
+                  targetRef={activeCardField === 'front' ? cardFrontRef : cardBackRef}
+                  value={activeCardField === 'front' ? cardFrontDraft : cardBackDraft}
+                  onChange={activeCardField === 'front' ? setCardFrontDraft : setCardBackDraft}
+                  open={cardKeyboardOpen}
+                  onToggleOpen={() => setCardKeyboardOpen((o) => !o)}
+                  fieldLabel={activeCardField === 'front' ? 'Card Front' : 'Card Back'}
+                />
+                <div className="flex items-center gap-2 pt-1">
                   <Button type="submit" size="sm" loading={savingCard}>
                     {editingCardMode === 'add' ? 'Add Flashcard' : 'Save Changes'}
                   </Button>
@@ -1530,7 +1662,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleListen(activeItem.card.front);
+                            handleListen(activeItem.card.front, 'exact');
                           }}
                           className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full border border-stone-200 dark:border-neutral-700 text-xs font-semibold text-slate-700 dark:text-neutral-200 hover:bg-stone-100 dark:hover:bg-neutral-800 cursor-pointer"
                         >
@@ -1582,7 +1714,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleListen(activeItem.card.back);
+                            handleListen(activeItem.card.back, 'exact');
                           }}
                           className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full border border-stone-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-xs font-semibold text-slate-700 dark:text-neutral-200 hover:bg-stone-100 dark:hover:bg-neutral-700 cursor-pointer"
                         >

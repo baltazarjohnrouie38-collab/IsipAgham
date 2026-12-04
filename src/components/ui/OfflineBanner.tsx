@@ -1,6 +1,10 @@
-import React from 'react';
-import { BookOpen, WifiOff } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { BookOpen, RefreshCw, WifiOff } from 'lucide-react';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import {
+  subscribeOfflineSyncStatus,
+  type OfflineSyncStatus,
+} from '../../lib/offlineProgressSync';
 
 interface OfflineBannerProps {
   className?: string;
@@ -12,8 +16,37 @@ export const OfflineBanner: React.FC<OfflineBannerProps> = ({
   onBrowseOffline,
 }) => {
   const isOnline = useOnlineStatus();
+  const [syncStatus, setSyncStatus] = useState<OfflineSyncStatus>({
+    pendingCount: 0,
+    syncing: false,
+    lastSyncedAtMs: null,
+  });
 
-  if (isOnline) return null;
+  useEffect(() => {
+    return subscribeOfflineSyncStatus(setSyncStatus);
+  }, []);
+
+  if (isOnline && !syncStatus.syncing && syncStatus.pendingCount === 0) {
+    return null;
+  }
+
+  if (isOnline) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className={`relative z-40 w-full bg-blue-600 dark:bg-blue-700 text-white px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] shadow-sm ${className}`}
+      >
+        <div className="max-w-5xl mx-auto flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold text-center">
+          <RefreshCw className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+          <span>
+            Connection restored — Syncing {syncStatus.pendingCount} cached progress update
+            {syncStatus.pendingCount === 1 ? '' : 's'} to cloud…
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -25,7 +58,11 @@ export const OfflineBanner: React.FC<OfflineBannerProps> = ({
         <div className="inline-flex items-center gap-2 min-w-0">
           <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            Offline Mode — All 66 Physics lessons are cached and ready to review. AI tutor &amp; cloud sync pause until you reconnect.
+            {syncStatus.pendingCount > 0
+              ? `Offline Mode — ${syncStatus.pendingCount} progress update${
+                  syncStatus.pendingCount === 1 ? '' : 's'
+                } cached locally and will sync automatically when online.`
+              : 'Offline Mode — All 66 Physics lessons are cached. Study progress is cached locally and syncs automatically once you reconnect.'}
           </span>
         </div>
         {onBrowseOffline && (

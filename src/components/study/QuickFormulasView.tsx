@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowDownRight,
   BookOpen,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Copy,
   Search,
@@ -67,7 +69,17 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [showConstants, setShowConstants] = useState(!compact);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [topicsExpanded, setTopicsExpanded] = useState(false);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
+  const topicScrollRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    isDown: boolean;
+    startX: number;
+    scrollLeft: number;
+    moved: boolean;
+  }>({ isDown: false, startX: 0, scrollLeft: 0, moved: false });
 
   const courseTopics = useMemo(
     () =>
@@ -137,6 +149,51 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
     () => visibleGroups.reduce((sum, group) => sum + group.entries.length, 0),
     [visibleGroups]
   );
+
+  const updateTopicScrollArrows = useCallback(() => {
+    const el = topicScrollRef.current;
+    if (!el || topicsExpanded) {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, [topicsExpanded]);
+
+  useEffect(() => {
+    updateTopicScrollArrows();
+    const el = topicScrollRef.current;
+    if (!el || topicsExpanded) return;
+    const onResize = () => updateTopicScrollArrows();
+    window.addEventListener('resize', onResize);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(updateTopicScrollArrows);
+      ro.observe(el);
+    }
+    return () => {
+      window.removeEventListener('resize', onResize);
+      ro?.disconnect();
+    };
+  }, [courseTopics, topicsExpanded, updateTopicScrollArrows]);
+
+  useEffect(() => {
+    if (topicsExpanded) return;
+    const el = topicScrollRef.current;
+    if (!el) return;
+    const activeBtn = el.querySelector<HTMLElement>('[data-topic-active="true"]');
+    if (activeBtn) {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    }
+  }, [selectedTopicId, topicsExpanded]);
+
+  const scrollTopicsBy = (direction: -1 | 1) => {
+    const el = topicScrollRef.current;
+    if (!el) return;
+    const delta = Math.max(180, Math.round(el.clientWidth * 0.6)) * direction;
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   const handleSelectCourse = (course: 'all' | PhysicsCourse) => {
     setSelectedCourse(course);
@@ -289,33 +346,170 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
         </div>
       </div>
 
-      {/* Topic Selector Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-        <button
-          type="button"
-          onClick={() => setSelectedTopicId('all')}
-          className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            selectedTopicId === 'all'
-              ? 'bg-[#007AFF] text-white shadow-xs'
-              : 'bg-white/60 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/85 dark:hover:bg-white/15 border border-slate-900/10 dark:border-white/15'
-          }`}
-        >
-          All Topics ({courseTopics.length})
-        </button>
-        {courseTopics.map((topic) => (
-          <button
-            key={topic.id}
-            type="button"
-            onClick={() => setSelectedTopicId(topic.id)}
-            className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              selectedTopicId === topic.id
-                ? 'bg-[#007AFF] text-white shadow-xs'
-                : 'bg-white/60 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/85 dark:hover:bg-white/15 border border-slate-900/10 dark:border-white/15'
-            }`}
-          >
-            {topic.title}
-          </button>
-        ))}
+      {/* Swipeable / Expandable Topic Selector Bar */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            {topicsExpanded ? `All ${courseTopics.length} Topics` : 'Swipe or drag topics horizontally'}
+          </span>
+          {courseTopics.length > 3 && (
+            <button
+              type="button"
+              onClick={() => setTopicsExpanded((v) => !v)}
+              className="text-[11px] font-semibold text-[#007AFF] dark:text-sky-400 hover:underline cursor-pointer whitespace-nowrap"
+            >
+              {topicsExpanded ? 'Collapse to Swipe Bar' : `Show All (${courseTopics.length})`}
+            </button>
+          )}
+        </div>
+
+        {topicsExpanded ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedTopicId('all')}
+              className={`px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                selectedTopicId === 'all'
+                  ? 'bg-[#007AFF] text-white shadow-xs'
+                  : 'bg-white/65 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-white/15 border border-slate-900/10 dark:border-white/15'
+              }`}
+            >
+              All Topics ({courseTopics.length})
+            </button>
+            {courseTopics.map((topic) => (
+              <button
+                key={topic.id}
+                type="button"
+                onClick={() => setSelectedTopicId(topic.id)}
+                className={`px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  selectedTopicId === topic.id
+                    ? 'bg-[#007AFF] text-white shadow-xs'
+                    : 'bg-white/65 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-white/15 border border-slate-900/10 dark:border-white/15'
+                }`}
+              >
+                {topic.title}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="relative flex items-center gap-1.5 min-w-0">
+            {canScrollLeft && (
+              <button
+                type="button"
+                onClick={() => scrollTopicsBy(-1)}
+                aria-label="Scroll topics left"
+                className="h-9 w-9 rounded-full liquid-glass border border-slate-900/10 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:text-[#007AFF] dark:hover:text-sky-400 flex items-center justify-center shrink-0 cursor-pointer shadow-xs"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+
+            <div className="relative flex-1 min-w-0">
+              <div
+                ref={topicScrollRef}
+                onScroll={updateTopicScrollArrows}
+                onWheel={(e) => {
+                  const el = topicScrollRef.current;
+                  if (!el || el.scrollWidth <= el.clientWidth) return;
+                  if (e.deltaX === 0 && Math.abs(e.deltaY) > 0) {
+                    el.scrollLeft += e.deltaY;
+                  }
+                }}
+                onPointerDown={(e) => {
+                  if (e.pointerType !== 'mouse') return;
+                  const el = topicScrollRef.current;
+                  if (!el) return;
+                  dragStateRef.current = {
+                    isDown: true,
+                    startX: e.clientX,
+                    scrollLeft: el.scrollLeft,
+                    moved: false,
+                  };
+                }}
+                onPointerMove={(e) => {
+                  const st = dragStateRef.current;
+                  if (!st.isDown) return;
+                  const el = topicScrollRef.current;
+                  if (!el) return;
+                  const dx = e.clientX - st.startX;
+                  if (Math.abs(dx) > 6) {
+                    st.moved = true;
+                  }
+                  el.scrollLeft = st.scrollLeft - dx;
+                }}
+                onPointerUp={() => {
+                  dragStateRef.current.isDown = false;
+                  window.setTimeout(() => {
+                    dragStateRef.current.moved = false;
+                  }, 50);
+                }}
+                onPointerCancel={() => {
+                  dragStateRef.current.isDown = false;
+                  dragStateRef.current.moved = false;
+                }}
+                onClickCapture={(e) => {
+                  if (dragStateRef.current.moved) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dragStateRef.current.moved = false;
+                  }
+                }}
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth py-0.5 pr-4 touch-pan-x select-none cursor-grab active:cursor-grabbing"
+              >
+                <button
+                  type="button"
+                  data-topic-active={selectedTopicId === 'all' ? 'true' : undefined}
+                  onClick={() => setSelectedTopicId('all')}
+                  className={`px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    selectedTopicId === 'all'
+                      ? 'bg-[#007AFF] text-white shadow-xs'
+                      : 'bg-white/65 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-white/15 border border-slate-900/10 dark:border-white/15'
+                  }`}
+                >
+                  All Topics ({courseTopics.length})
+                </button>
+                {courseTopics.map((topic) => (
+                  <button
+                    key={topic.id}
+                    type="button"
+                    data-topic-active={selectedTopicId === topic.id ? 'true' : undefined}
+                    onClick={() => setSelectedTopicId(topic.id)}
+                    className={`px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      selectedTopicId === topic.id
+                        ? 'bg-[#007AFF] text-white shadow-xs'
+                        : 'bg-white/65 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-white/15 border border-slate-900/10 dark:border-white/15'
+                    }`}
+                  >
+                    {topic.title}
+                  </button>
+                ))}
+              </div>
+              {canScrollLeft && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-[#F2F2F7]/90 dark:from-[#0f172a]/90 to-transparent"
+                />
+              )}
+              {canScrollRight && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[#F2F2F7]/90 dark:from-[#0f172a]/90 to-transparent"
+                />
+              )}
+            </div>
+
+            {canScrollRight && (
+              <button
+                type="button"
+                onClick={() => scrollTopicsBy(1)}
+                aria-label="Scroll topics right"
+                className="h-9 w-9 rounded-full liquid-glass border border-slate-900/10 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:text-[#007AFF] dark:hover:text-sky-400 flex items-center justify-center shrink-0 cursor-pointer shadow-xs"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Collapsible Fundamental Physics Constants Strip */}

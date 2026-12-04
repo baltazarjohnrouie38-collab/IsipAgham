@@ -39,7 +39,7 @@ function getAiClient(): GoogleGenAI {
   cachedAiClient = new GoogleGenAI({
     apiKey,
     httpOptions: {
-      timeout: 85_000,
+      timeout: 120_000,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -253,14 +253,15 @@ export type StudySetGenerationFocus =
   | 'flashcards'
   | 'full_flashcards'
   | 'reviewer'
+  | 'full_reviewer'
   | 'quiz'
   | 'full_quiz';
 
-function sampleWholeDocument(raw: string, maxChars = 60000): string {
+function sampleWholeDocument(raw: string, maxChars = 75000): string {
   const clean = redactPotentialPii(raw).trim();
   if (clean.length <= maxChars) return clean;
-  const startLen = 22000;
-  const midLen = 19000;
+  const startLen = Math.floor(maxChars * 0.38);
+  const midLen = Math.floor(maxChars * 0.32);
   const endLen = maxChars - startLen - midLen;
   const midStart = Math.max(startLen, Math.floor((clean.length - midLen) / 2));
   const endStart = Math.max(midStart + midLen, clean.length - endLen);
@@ -282,42 +283,50 @@ export async function generateStudySetFromMaterial(params: {
   cardCount?: number;
 }): Promise<GeneratedStudySetPayload> {
   const ai = getAiClient();
-  const safeContent = sampleWholeDocument(params.extractedText, 60000);
+  const safeContent = sampleWholeDocument(params.extractedText, 75000);
   const isFullQuiz = params.focus === 'full_quiz';
   const isFullFlashcards = params.focus === 'full_flashcards';
+  const isFullReviewer = params.focus === 'full_reviewer';
+  const isReviewerFocus = isFullReviewer || params.focus === 'reviewer';
 
   const requestedCount = isFullFlashcards
-    ? 5
+    ? 6
+    : isFullReviewer
+    ? 12
     : typeof params.questionCount === 'number' && Number.isFinite(params.questionCount)
-    ? Math.min(25, Math.max(6, Math.round(params.questionCount)))
+    ? Math.min(45, Math.max(6, Math.round(params.questionCount)))
     : isFullQuiz
-    ? 20
+    ? 30
     : params.focus === 'quiz'
-    ? 15
-    : 10;
+    ? 25
+    : params.focus === 'reviewer'
+    ? 12
+    : 20;
 
   const requestedCardCount =
     typeof params.cardCount === 'number' && Number.isFinite(params.cardCount)
-      ? Math.min(30, Math.max(6, Math.round(params.cardCount)))
+      ? Math.min(50, Math.max(6, Math.round(params.cardCount)))
       : isFullFlashcards
-      ? 25
+      ? 35
       : params.focus === 'flashcards'
-      ? 14
+      ? 25
       : isFullQuiz
-      ? 5
-      : 10;
+      ? 6
+      : isFullReviewer
+      ? 15
+      : 20;
 
   const focusHint = isFullQuiz
-    ? `FULL QUIZ MODE: Create an exhaustive, non-repetitive ${requestedCount}-question comprehensive exam covering EVERY major section, concept, definition, formula, and application from the entire uploaded document (~60% "mcq", ~20% "true_false", ~20% "short_answer"). Keep flashcards compact (5 high-yield cards) and reviewerSummary concise (key takeaways by section) so all ${requestedCount} quizQuestions are thorough and complete.`
+    ? `FULL QUIZ MODE: Create an exhaustive, non-repetitive ${requestedCount}-question comprehensive exam covering EVERY major section, concept, definition, formula, and application from the entire uploaded document (~60% "mcq", ~20% "true_false", ~20% "short_answer"). Keep flashcards compact (6 high-yield cards) and reviewerSummary concise (key takeaways by section) so all ${requestedCount} quizQuestions are thorough and complete.`
     : isFullFlashcards
-    ? `FULL FLASHCARD DECK MODE: Create an exhaustive, non-repetitive ${requestedCardCount}-card active-recall flashcard deck covering EVERY major topic, definition, formula (with SI units), principle, and real-world application across the ENTIRE uploaded document (beginning, middle, and end). Keep reviewerSummary concise (section takeaways) and quizQuestions compact (5 quick check items) so all ${requestedCardCount} flashcards are crisp, distinct, and thorough.`
+    ? `FULL FLASHCARD DECK MODE: Create an exhaustive, non-repetitive ${requestedCardCount}-card active-recall flashcard deck covering EVERY major topic, definition, formula (with SI units), principle, and real-world application across the ENTIRE uploaded document (beginning, middle, and end). Keep reviewerSummary concise (section takeaways) and quizQuestions compact (6 quick check items) so all ${requestedCardCount} flashcards are crisp, distinct, and thorough.`
+    : isReviewerFocus
+    ? `FULL DETAILED REVIEWER MODE: Write an exhaustive, comprehensive, exam-ready Full Detailed Reviewer ("reviewerSummary") covering EVERY topic, subtopic, definition, derivation/physical law, formula (with variable meanings & SI units), worked example, common misconception, and key takeaway across the ENTIRE uploaded document from start to finish (aim for 1,500 to 3,200 words, well-structured with markdown headings). Include ${requestedCardCount} supporting flashcards and ${requestedCount} supporting quiz questions.`
     : params.focus === 'quiz'
-    ? `Create a comprehensive ${requestedCount}-question mixed quiz covering all major sections of the document, plus a balanced reviewer summary and 6-8 flashcards.`
+    ? `Create a comprehensive ${requestedCount}-question mixed quiz covering all major sections of the document, plus a detailed section-by-section reviewer and ${requestedCardCount} flashcards.`
     : params.focus === 'flashcards'
-    ? `Prioritize high-yield active-recall flashcards (${requestedCardCount} cards) and ${requestedCount} mixed quiz questions.`
-    : params.focus === 'reviewer'
-    ? `Prioritize a thorough structured reviewer summary with key takeaways/formulas, 6-8 flashcards, and ${requestedCount} mixed quiz questions.`
-    : `Balance a clear reviewer summary, ${requestedCardCount} flashcards, and ${requestedCount} mixed quiz questions evenly across the document.`;
+    ? `Prioritize high-yield active-recall flashcards (${requestedCardCount} cards) and ${requestedCount} mixed quiz questions, plus a structured reviewer.`
+    : `Produce a detailed multi-section reviewer summary (not a shallow blurb), ${requestedCardCount} high-yield flashcards, and ${requestedCount} mixed quiz questions covering the entire document.`;
 
   const systemInstruction = isFullQuiz
     ? `You are creating a comprehensive Full Quiz strictly grounded in the provided uploaded document (PDF, DOCX, PPTX, TXT, notes, or slides). Wrap mathematical or physics formulas in $...$ KaTeX syntax when formulas appear. Generate:
@@ -326,7 +335,7 @@ export async function generateStudySetFromMaterial(params: {
    - "true_false" (~20%): choices ["True", "False"], "correctIndex" 0 or 1
    - "short_answer" (~20%): choices [], "correctIndex" 0, "acceptableAnswers" with 1-3 concise accepted answers (term, formula value, or value with/without unit)
    Include a helpful 1-2 sentence "explanation" citing the concept or formula for every question.
-2. "reviewerSummary": A concise section-by-section study guide covering the document's core topics.
+2. "reviewerSummary": A well-organized section-by-section study guide covering the document's core topics.
 3. "flashcards": 5 concise Q&A recap cards from the document.
 Never invent personal data or facts absent from the uploaded document.`
     : isFullFlashcards
@@ -335,10 +344,31 @@ Never invent personal data or facts absent from the uploaded document.`
    - "front": Crisp, specific question, term, equation prompt, or scenario (under 240 chars)
    - "back": Clear, accurate answer including exact definition, formula in $...$, SI units, or key takeaway (concise, easy to recall)
    Cover every major concept without duplicate or trivial cards.
-2. "reviewerSummary": A concise section-by-section outline of the document's key points and formulas.
+2. "reviewerSummary": A well-organized section-by-section outline of the document's key points and formulas.
 3. "quizQuestions": 5 quick review questions (mcq / true_false) from the document.
 Never invent personal data or facts absent from the uploaded document.`
-    : `You are creating comprehensive study materials strictly based on the provided Study Material (aligned with Senior High School / Grade 12 standards and Physics 1–3 when applicable). Wrap mathematical or physics formulas in $...$ KaTeX syntax when formulas appear. Generate: (1) a concise, well-organized reviewer summary with key concepts, formulas, and SI units where relevant; (2) ${requestedCardCount} high-yield Q&A flashcards; (3) ${requestedCount} mixed quiz questions combining type "mcq" (4 choices, 0-based correctIndex), type "true_false" (choices ["True", "False"], correctIndex 0 or 1), and type "short_answer" (choices [], correctIndex 0, acceptableAnswers array with 1-3 concise accepted answers), plus a clear 1-2 sentence explanation for each. Never invent personal data.`;
+    : isReviewerFocus
+    ? `You are creating an EXHAUSTIVE, COMPLETE FULL DETAILED REVIEWER strictly grounded in the provided Study Material (aligned with DepEd Senior High School / Grade 12 standards and Physics 1–3 when applicable).
+DO NOT write a short summary or shallow bullet list. Expand every major section in depth so a student can master the entire topic from this reviewer alone.
+Requirements for "reviewerSummary" (target 1,500–3,200 words, strictly under 26,000 characters):
+Organize with clear markdown headings:
+- ## Core Overview & Big Picture — Explain what the topic covers, how concepts connect, and why it matters.
+- ## Detailed Topic-by-Topic Breakdown — Create a separate ### subheading for EVERY major topic, law, and subtopic across the entire source material (beginning, middle, and end). Under each subheading, write clear conceptual explanations (how and why it works, conditions/assumptions, cause-and-effect relationships, key distinctions) plus structured bullet points.
+- ## Complete Formula & Law Reference — List EVERY important formula, law, and constant. Show each main equation on its own single line using $$...$$ (or inline $...$), then explain every variable symbol, its SI unit, when the equation applies, and sign conventions.
+- ## Worked Examples & Step-by-Step Applications — Provide 2 to 4 clear, complete worked examples grounded in the material showing **Given:**, **Formula:**, **Step-by-step Solution:**, and **Final Answer:** with SI units.
+- ## Common Mistakes & Exam Traps — Highlight frequent misconceptions, unit/sign errors, and subtle differences students mix up.
+- ## High-Yield Exam Checklist & Key Takeaways — Crisp rapid-recall summary of essential rules and must-know facts.
+
+MATH & FORMATTING RULES (CRITICAL FOR CLEAN RENDERING):
+- Wrap inline symbols, variables, and units in $...$ (e.g., $F = ma$, $v_0 = 20\\text{ m/s}$).
+- Put standalone display equations on their own single line using $$...$$ (NEVER split $$ across multiple lines, NEVER use \\[...\\], NEVER use \\begin{aligned}, NEVER wrap **bold** around $...$).
+- NEVER use markdown tables (|---|). Use headings, **bold labels**, and clean bullets instead.
+
+Also generate:
+- "flashcards": ${requestedCardCount} high-yield Q&A flashcards reinforcing the reviewer's core concepts.
+- "quizQuestions": ${requestedCount} mixed quiz questions ("mcq", "true_false", "short_answer") with explanations.
+Never invent personal data or unsupported facts.`
+    : `You are creating comprehensive study materials strictly based on the provided Study Material (aligned with Senior High School / Grade 12 standards and Physics 1–3 when applicable). Wrap mathematical or physics formulas in $...$ KaTeX syntax when formulas appear (never use markdown tables or multi-line $$...$$). Generate: (1) a thorough, detailed multi-section reviewerSummary (at least 600–1,200 words) organized with ## headings covering core overview, detailed concept explanations, key formulas with SI units and variable meanings, a worked example, and key takeaways; (2) ${requestedCardCount} high-yield Q&A flashcards; (3) ${requestedCount} mixed quiz questions combining type "mcq" (4 choices, 0-based correctIndex), type "true_false" (choices ["True", "False"], correctIndex 0 or 1), and type "short_answer" (choices [], correctIndex 0, acceptableAnswers array with 1-3 concise accepted answers), plus a clear 1-2 sentence explanation for each. Never invent personal data.`;
 
   const response = await generateWithResilience(ai, (model) => ({
     contents: `Study Material Title: ${params.title}\nCourse: ${params.course}\nFocus: ${focusHint}\n\nUploaded Document Content:\n${safeContent}`,
@@ -353,7 +383,9 @@ Never invent personal data or facts absent from the uploaded document.`
         properties: {
           reviewerSummary: {
             type: Type.STRING,
-            description: 'Clear Grade 12 Physics one-page reviewer summary with $...$ formulas and SI units.',
+            description: isReviewerFocus
+              ? 'Exhaustive, multi-section Full Detailed Reviewer (1500-3200 words) with ## and ### headings, conceptual breakdowns, $...$ and single-line $$...$$ formulas, SI units, worked examples, exam traps, and key takeaways (no markdown tables).'
+              : 'Thorough, detailed study reviewer with ## headings, concept explanations, $...$ formulas, SI units, and key takeaways (no markdown tables).',
           },
           flashcards: {
             type: Type.ARRAY,
@@ -416,7 +448,7 @@ Never invent personal data or facts absent from the uploaded document.`
 
   const flashcards = (parsed.flashcards || [])
     .filter((c) => c?.front && c?.back)
-    .slice(0, 30)
+    .slice(0, 50)
     .map((c) => ({
       front: String(c.front).trim().slice(0, 500),
       back: String(c.back).trim().slice(0, 1000),
@@ -424,7 +456,7 @@ Never invent personal data or facts absent from the uploaded document.`
 
   const quizQuestions: GeneratedQuizQuestion[] = (parsed.quizQuestions || [])
     .filter((q) => q?.question)
-    .slice(0, 25)
+    .slice(0, 45)
     .map((q) => {
       const qType =
         q.type === 'true_false' || q.type === 'short_answer' || q.type === 'mcq'
@@ -614,7 +646,10 @@ function wrapRawPcmAsWav(rawBytes: Buffer, mimeType: string): { buffer: Buffer; 
 }
 
 export function formatPhysicsTextForSpeech(raw: string): string {
-  return raw
+  const normalized = raw
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\[redacted-[^\]]+\]|\[student\]|\[\d+(?:,\s*\d+)*\]/gi, ' ')
     .replace(/\$\$/g, ' ')
     .replace(/\$/g, '')
     .replace(/\\(?:left|right|displaystyle|quad|qquad|,|;)\b/g, ' ')
@@ -656,6 +691,10 @@ export function formatPhysicsTextForSpeech(raw: string): string {
     .replace(/\bkm\/h\b/gi, 'kilometers per hour')
     .replace(/\brad\/s\^\{?2\}?/gi, 'radians per second squared')
     .replace(/\brad\/s\b/gi, 'radians per second')
+    .replace(/\bJ\/s\b/g, 'joules per second')
+    .replace(/\bN\/m\b/g, 'newtons per meter')
+    .replace(/\bN\/C\b/g, 'newtons per coulomb')
+    .replace(/\bkg\/m\^\{?3\}?|\bkg\/m³/gi, 'kilograms per cubic meter')
     .replace(/\^\{?2\}?/g, ' squared')
     .replace(/\^\{?3\}?/g, ' cubed')
     .replace(/\^\{(-?\d+)\}/g, ' to the power of $1')
@@ -665,13 +704,22 @@ export function formatPhysicsTextForSpeech(raw: string): string {
     .replace(/\s*=\s*/g, ' equals ')
     .replace(/\s*\+\s*/g, ' plus ')
     .replace(/(\d)\s*-\s*(\d)/g, '$1 minus $2')
-    .replace(/\s*\/\s*/g, ' divided by ')
+    .replace(/\band\/or\b/gi, 'or')
+    .replace(/\b([A-Za-z]{2,})\s*\/\s*([A-Za-z]{2,})\b/g, '$1 or $2')
+    .replace(/([A-Za-z0-9)])\s*\/\s*([A-Za-z0-9(])/g, '$1 divided by $2')
     .replace(/[{}]/g, ' ')
     .replace(/[*#_`~|]/g, ' ')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 2600);
+    .trim();
+
+  if (normalized.length <= 2600) return normalized;
+  const sliced = normalized.slice(0, 2600);
+  const lastStop = Math.max(sliced.lastIndexOf('. '), sliced.lastIndexOf('! '), sliced.lastIndexOf('? '));
+  if (lastStop > 1800) {
+    return sliced.slice(0, lastStop + 1).trim();
+  }
+  const lastSpace = sliced.lastIndexOf(' ');
+  return (lastSpace > 1800 ? sliced.slice(0, lastSpace) : sliced).trim();
 }
 
 export async function synthesizeSpeechTts(params: {

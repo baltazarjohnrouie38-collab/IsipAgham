@@ -163,7 +163,14 @@ export async function generateStudySetApi(params: {
   title: string;
   course: PhysicsCourse;
   extractedText: string;
-  focus?: 'all' | 'flashcards' | 'full_flashcards' | 'reviewer' | 'quiz' | 'full_quiz';
+  focus?:
+    | 'all'
+    | 'flashcards'
+    | 'full_flashcards'
+    | 'reviewer'
+    | 'full_reviewer'
+    | 'quiz'
+    | 'full_quiz';
   questionCount?: number;
   cardCount?: number;
 }): Promise<GeneratedStudySetPayload> {
@@ -178,7 +185,7 @@ export async function generateStudySetApi(params: {
       },
       body: JSON.stringify(params),
     },
-    95_000
+    140_000
   );
 
   const data = await parseJsonResponse<GeneratedStudySetPayload>(

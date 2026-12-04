@@ -62,27 +62,25 @@ interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement
   error?: string;
 }
 
-export const Textarea: React.FC<TextareaProps> = ({
-  label,
-  hint,
-  error,
-  id,
-  className = '',
-  ...props
-}) => {
-  const areaId = id || React.useId();
-  return (
-    <FieldWrapper label={label} hint={hint} error={error} id={areaId}>
-      <textarea
-        id={areaId}
-        className={`${BASE_FIELD_CLASS} min-h-[110px] resize-y ${
-          error ? 'border-red-500 focus:ring-red-500/20' : ''
-        } ${className}`}
-        {...props}
-      />
-    </FieldWrapper>
-  );
-};
+export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
+  ({ label, hint, error, id, className = '', ...props }, ref) => {
+    const generatedId = React.useId();
+    const areaId = id || generatedId;
+    return (
+      <FieldWrapper label={label} hint={hint} error={error} id={areaId}>
+        <textarea
+          ref={ref}
+          id={areaId}
+          className={`${BASE_FIELD_CLASS} min-h-[110px] resize-y ${
+            error ? 'border-red-500 focus:ring-red-500/20' : ''
+          } ${className}`}
+          {...props}
+        />
+      </FieldWrapper>
+    );
+  }
+);
+Textarea.displayName = 'Textarea';
 
 interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;

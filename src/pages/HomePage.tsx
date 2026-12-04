@@ -1,21 +1,27 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Bell,
+  BookOpen,
+  Box,
+  Calculator,
   CheckCircle2,
   ChevronRight,
-  Clock,
-  Layers,
-  Lock,
+  FileSpreadsheet,
+  FileText,
+  Image as ImageIcon,
+  NotebookPen,
   Plus,
+  Presentation,
   Send,
-  Target,
+  Sigma,
   Trophy,
 } from 'lucide-react';
 import { useAuth, getLocalDateKey } from '../contexts/AuthContext';
+import { useCalculator } from '../contexts/CalculatorContext';
 import { useNotifications } from '../contexts/NotificationContext';
-import { ALL_LESSONS } from '../data/lessons';
+import { ALL_LESSONS, COURSES_META, getLessonsByCourse } from '../data/lessons';
 import { prefetchRoute } from '../lib/routePrefetch';
 import { subscribeLeaderboard } from '../lib/studyService';
 import type { LeaderboardEntry } from '../types';
@@ -25,20 +31,13 @@ import { Logo } from '../components/ui/Logo';
 import {
   LessonsGraphicIcon,
   NotesGraphicIcon,
-  StreakGraphicIcon,
+  StudyGraphicIcon,
   TrophyGraphicIcon,
-  UploadGraphicIcon,
-  VisualizerGraphicIcon,
 } from '../components/ui/PhysicsIcons';
 import { UserAvatar } from '../components/ui/UserAvatar';
 import { JoinLeaderboardModal } from '../components/study/JoinLeaderboardModal';
+import { DeckCard } from '../components/study/DeckCard';
 import heroMascotUrl from '../assets/images/isipagham_blue_logo_1795790996722.jpg';
-
-const RING_ACCENT: Record<string, string> = {
-  'Physics 1': 'text-blue-600 dark:text-blue-400',
-  'Physics 2': 'text-amber-500 dark:text-amber-400',
-  'Physics 3': 'text-sky-600 dark:text-sky-400',
-};
 
 const RANK_MEDAL_COLORS = [
   'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
@@ -46,49 +45,9 @@ const RANK_MEDAL_COLORS = [
   'bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300',
 ];
 
-const ProgressRing: React.FC<{ percent: number; colorClass: string }> = ({
-  percent,
-  colorClass,
-}) => {
-  const r = 18;
-  const c = 2 * Math.PI * r;
-  const clamped = Math.max(0, Math.min(100, percent));
-  const offset = c - (clamped / 100) * c;
-
-  return (
-    <div className="relative h-12 w-12 shrink-0 flex items-center justify-center">
-      <svg className="h-12 w-12 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
-        <circle
-          cx="22"
-          cy="22"
-          r={r}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3.5"
-          className="text-stone-200 dark:text-neutral-800"
-        />
-        <circle
-          cx="22"
-          cy="22"
-          r={r}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3.5"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={offset}
-          className={`${colorClass} transition-[stroke-dashoffset] duration-700 ease-out`}
-        />
-      </svg>
-      <span className="absolute text-[10px] font-bold text-slate-700 dark:text-neutral-200 tabular-nums">
-        {clamped}%
-      </span>
-    </div>
-  );
-};
-
 export const HomePage: React.FC = () => {
   const { user, profile } = useAuth();
+  const { openCalculator } = useCalculator();
   const {
     studySets,
     dueTodayCount,
@@ -101,14 +60,34 @@ export const HomePage: React.FC = () => {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [promptInput, setPromptInput] = useState('');
   const [joinModalOpen, setJoinModalOpen] = useState(false);
+  const [sourceMenuOpen, setSourceMenuOpen] = useState(false);
+  const sourceMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!user || !profile?.leaderboardJoined) {
+    if (!user) {
       setLeaderboard([]);
       return;
     }
     return subscribeLeaderboard(setLeaderboard);
-  }, [user, profile?.leaderboardJoined]);
+  }, [user]);
+
+  useEffect(() => {
+    if (!sourceMenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (sourceMenuRef.current && !sourceMenuRef.current.contains(e.target as Node)) {
+        setSourceMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSourceMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [sourceMenuOpen]);
 
   const latestUnread = useMemo(
     () => notifications.find((n) => n.unread) || null,
@@ -126,11 +105,10 @@ export const HomePage: React.FC = () => {
     profile?.todayStudyDate === todayKey ? profile.todayStudySeconds || 0 : 0;
   const todayMinutes = Math.round(todaySeconds / 60);
   const dailyGoalMinutes = profile?.dailyGoalMinutes || 15;
-  const goalPct = Math.min(100, Math.round((todayMinutes / dailyGoalMinutes) * 100));
 
   const displayName = profile?.nickname || profile?.username || 'Student';
-
   const topThree = useMemo(() => leaderboard.slice(0, 3), [leaderboard]);
+  const recentSets = studySets.slice(0, 6);
 
   const handlePromptSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,46 +120,147 @@ export const HomePage: React.FC = () => {
     navigate(`/ai?q=${encodeURIComponent(q)}`);
   };
 
-  const recentSets = studySets.slice(0, 3);
-
   return (
-    <div className="space-y-8">
-      {/* Mascot Hero Prompt Section */}
-      <section className="pt-2 pb-1 flex flex-col items-center text-center space-y-5">
-        <div className="flex flex-col sm:flex-row items-center gap-4">
-          <div className="animate-float-gentle h-18 w-18 rounded-[24px] liquid-glass-strong flex items-center justify-center shrink-0">
+    <div className="space-y-6">
+      {/* 1. Calm Hero Prompt & Source Bar */}
+      <section className="pt-1 flex flex-col items-center text-center space-y-5">
+        <div className="flex flex-col sm:flex-row items-center gap-3.5">
+          <div className="animate-float-gentle h-15 w-15 rounded-[20px] liquid-glass-strong flex items-center justify-center shrink-0">
             <Logo size="lg" showText={false} src={heroMascotUrl} />
           </div>
-          <div className="sm:text-left space-y-1 min-w-0">
-            <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300">
-              Kumusta, {displayName} · Grade 12 {profile?.course || 'Physics 1'} · Kaya mo &apos;yan!
+          <div className="sm:text-left space-y-0.5 min-w-0">
+            <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
+              Kumusta, {displayName} · Grade 12 {profile?.course || 'Physics 1'}
             </p>
-            <h1 className="font-display text-2xl min-[380px]:text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white text-balance">
+            <h1 className="font-display text-2xl min-[380px]:text-3xl font-bold tracking-tight text-slate-950 dark:text-white text-balance">
               What shall we study?
             </h1>
           </div>
         </div>
 
-        {/* Prompt Search / Ask AI Liquid Glass Pill */}
+        {/* Clean Ask-AI + Source Import Bar */}
         <form
           onSubmit={handlePromptSubmit}
-          className="w-full max-w-2xl flex items-center gap-2"
+          className="w-full max-w-2xl flex items-center gap-2 relative z-30"
         >
-          <Link
-            to="/study?tab=materials"
-            aria-label="Upload new study material"
-            title="Upload PDF, PPTX, DOCX, or photo"
-            className="liquid-glass h-11 w-11 sm:h-12 sm:w-12 rounded-full text-slate-700 dark:text-slate-100 hover:-translate-y-0.5 active:scale-[0.95] inline-flex items-center justify-center shrink-0 transition-all"
-          >
-            <Plus className="h-5 w-5" aria-hidden="true" />
-          </Link>
+          <div ref={sourceMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setSourceMenuOpen((o) => !o)}
+              aria-expanded={sourceMenuOpen}
+              aria-haspopup="menu"
+              aria-label="Add study source or open tool"
+              title="Add PDF, PowerPoint, Photo, Notes, or Calculator"
+              className={`liquid-glass h-11 w-11 sm:h-12 sm:w-12 rounded-full text-slate-700 dark:text-slate-100 hover:-translate-y-0.5 active:scale-[0.95] inline-flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+                sourceMenuOpen ? 'ring-4 ring-[#007AFF]/20 text-[#007AFF] dark:text-sky-300' : ''
+              }`}
+            >
+              <Plus
+                className={`h-5 w-5 transition-transform duration-150 ${
+                  sourceMenuOpen ? 'rotate-45' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {sourceMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Study sources and tools"
+                className="animate-pop origin-top-left absolute left-0 mt-2 w-60 rounded-[22px] liquid-glass-strong bg-white/95 dark:bg-neutral-900/95 border border-stone-200/90 dark:border-neutral-700/80 shadow-2xl overflow-hidden text-left z-50"
+              >
+                <div className="px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
+                  Upload &amp; Create
+                </div>
+                <div className="divide-y divide-stone-200/70 dark:divide-neutral-800">
+                  {[
+                    {
+                      label: 'PDF',
+                      icon: <FileText className="h-4 w-4 text-rose-500" aria-hidden="true" />,
+                      onClick: () => navigate('/study?tab=materials&source=pdf'),
+                    },
+                    {
+                      label: 'PowerPoint',
+                      icon: <Presentation className="h-4 w-4 text-orange-500" aria-hidden="true" />,
+                      onClick: () => navigate('/study?tab=materials&source=pptx'),
+                    },
+                    {
+                      label: 'Word Doc',
+                      icon: <FileSpreadsheet className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />,
+                      onClick: () => navigate('/study?tab=materials&source=docx'),
+                    },
+                    {
+                      label: 'Photo',
+                      icon: <ImageIcon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />,
+                      onClick: () => navigate('/study?tab=materials&source=image'),
+                    },
+                    {
+                      label: 'Notes & Cards',
+                      icon: <NotebookPen className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />,
+                      onClick: () => navigate('/study?tab=materials&mode=text'),
+                    },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSourceMenuOpen(false);
+                        item.onClick();
+                      }}
+                      className="w-full min-h-[42px] px-4 py-2 flex items-center justify-between gap-3 text-sm font-medium text-slate-900 dark:text-slate-100 hover:bg-blue-50/75 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                    >
+                      <span>{item.label}</span>
+                      {item.icon}
+                    </button>
+                  ))}
+                </div>
+                <div className="px-3.5 py-2 border-t border-stone-200/70 dark:border-neutral-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
+                  Physics Studio
+                </div>
+                <div className="divide-y divide-stone-200/70 dark:divide-neutral-800">
+                  {[
+                    {
+                      label: 'DepEd Lessons',
+                      icon: <BookOpen className="h-4 w-4 text-blue-700 dark:text-sky-300" aria-hidden="true" />,
+                      onClick: () => navigate('/lessons'),
+                    },
+                    {
+                      label: 'Formula Sheet',
+                      icon: <Sigma className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />,
+                      onClick: () => navigate('/formulas'),
+                    },
+                    {
+                      label: 'Scientific Calculator',
+                      icon: <Calculator className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />,
+                      onClick: () => openCalculator(),
+                    },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSourceMenuOpen(false);
+                        item.onClick();
+                      }}
+                      className="w-full min-h-[42px] px-4 py-2 flex items-center justify-between gap-3 text-sm font-medium text-slate-900 dark:text-slate-100 hover:bg-blue-50/75 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                    >
+                      <span>{item.label}</span>
+                      {item.icon}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="relative flex-1 min-w-0">
             <input
               type="text"
               value={promptInput}
               onChange={(e) => setPromptInput(e.target.value)}
-              placeholder="Ask a Physics question (e.g., projectile motion, Bernoulli's)..."
+              placeholder="Ask AI Tutor about kinematics, circuits, or your notes..."
               aria-label="Ask AI Physics Tutor a question"
               className="w-full h-11 sm:h-12 pl-4 sm:pl-5 pr-12 rounded-full liquid-glass-strong text-sm sm:text-base text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-[#007AFF]/20"
             />
@@ -195,386 +274,325 @@ export const HomePage: React.FC = () => {
           </div>
         </form>
 
-        {/* Quick Action Liquid Glass Buttons — exact 2x2 grid on narrow phones, centered pill row on sm+ */}
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2 sm:gap-2.5 w-full max-w-md sm:max-w-none">
+        {/* 3 Clean Studio Action Tiles */}
+        <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
           <Link
-            to="/lessons"
-            onPointerEnter={() => prefetchRoute('/lessons')}
-            onTouchStart={() => prefetchRoute('/lessons')}
-            className="liquid-btn-primary min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,filter] duration-100 whitespace-nowrap shrink-0"
+            to="/study?tab=flashcards"
+            onPointerEnter={() => prefetchRoute('/study')}
+            onTouchStart={() => prefetchRoute('/study')}
+            className="apple-surface group rounded-[20px] p-3.5 flex items-center gap-3 hover:-translate-y-0.5 transition-all"
           >
-            <LessonsGraphicIcon className="h-5 w-5 shrink-0" />
-            <span className="truncate">{ALL_LESSONS.length} Lessons</span>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center shrink-0">
+              <StudyGraphicIcon className="h-5.5 w-5.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-sky-300 transition-colors">
+                Memorize
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                {dueTodayCount > 0 ? `${dueTodayCount} cards due` : 'Active recall decks'}
+              </p>
+            </div>
           </Link>
 
           <Link
             to="/study?tab=materials"
             onPointerEnter={() => prefetchRoute('/study')}
             onTouchStart={() => prefetchRoute('/study')}
-            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-100 whitespace-nowrap shrink-0"
+            className="apple-surface group rounded-[20px] p-3.5 flex items-center gap-3 hover:-translate-y-0.5 transition-all"
           >
-            <UploadGraphicIcon className="h-5 w-5 shrink-0" />
-            <span className="truncate">Upload File</span>
+            <div className="h-10 w-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center shrink-0">
+              <NotesGraphicIcon className="h-5.5 w-5.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-sky-300 transition-colors">
+                Add Deck
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                PDF, slides, photo, notes
+              </p>
+            </div>
           </Link>
 
           <Link
-            to="/study?tab=materials&mode=text"
-            onPointerEnter={() => prefetchRoute('/study')}
-            onTouchStart={() => prefetchRoute('/study')}
-            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-100 whitespace-nowrap shrink-0"
+            to="/lessons"
+            onPointerEnter={() => prefetchRoute('/lessons')}
+            onTouchStart={() => prefetchRoute('/lessons')}
+            className="apple-surface group rounded-[20px] p-3.5 flex items-center gap-3 hover:-translate-y-0.5 transition-all"
           >
-            <NotesGraphicIcon className="h-5 w-5 shrink-0" />
-            <span className="truncate">Paste Notes</span>
-          </Link>
-
-          <Link
-            to="/visualizer"
-            onPointerEnter={() => prefetchRoute('/visualizer')}
-            onTouchStart={() => prefetchRoute('/visualizer')}
-            className="liquid-btn-outline min-w-0 min-h-[44px] px-2.5 min-[360px]:px-3 sm:px-4 rounded-full text-xs sm:text-sm font-semibold hover:-translate-y-0.5 active:scale-[0.96] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-[transform,background-color,border-color] duration-100 whitespace-nowrap shrink-0"
-          >
-            <VisualizerGraphicIcon className="h-5 w-5 shrink-0" />
-            <span className="truncate">3D Visualizer</span>
+            <div className="h-10 w-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 flex items-center justify-center shrink-0">
+              <LessonsGraphicIcon className="h-5.5 w-5.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-sky-300 transition-colors">
+                Course Paths
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                {completedLessons.length}/{ALL_LESSONS.length} lessons
+              </p>
+            </div>
           </Link>
         </div>
       </section>
 
-      {/* iOS 27 Notification Glass Stack Banner -> Opens Notifications Tab */}
+      {/* Slim Unread Notification Strip */}
       {latestUnread && unreadCount > 0 && (
         <button
           type="button"
-          onClick={() => {
-            openBellWithNotification(latestUnread.id);
-          }}
-          className="liquid-glass-strong w-full text-left rounded-[22px] p-3.5 sm:px-5 hover:-translate-y-0.5 transition-[transform,box-shadow] duration-200 flex items-center justify-between gap-3 cursor-pointer"
+          onClick={() => openBellWithNotification(latestUnread.id)}
+          className="liquid-glass w-full text-left rounded-[18px] px-4 py-2.5 hover:-translate-y-0.5 transition-all flex items-center justify-between gap-3 cursor-pointer"
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="relative h-10 w-10 rounded-[14px] bg-[#007AFF]/12 dark:bg-sky-400/15 border border-[#007AFF]/20 dark:border-sky-300/20 text-[#007AFF] dark:text-sky-300 flex items-center justify-center shrink-0">
-              <Bell className="h-5 w-5" aria-hidden="true" />
-              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF3B30] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs">
-                {unreadCount > 9 ? '9+' : unreadCount}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Bell className="h-4 w-4 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
+            <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
+              <span className="text-[#007AFF] dark:text-sky-300 mr-1.5 tabular-nums">
+                {unreadCount} new ·
               </span>
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#007AFF] dark:text-sky-300">
-                {unreadCount} New Notification{unreadCount === 1 ? '' : 's'} · Tap to view in Notifications
-              </p>
-              <p className="text-sm font-bold text-slate-950 dark:text-white truncate">
-                {latestUnread.title}
-              </p>
-              <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
-                {latestUnread.message}
-              </p>
-            </div>
+              {latestUnread.title}
+            </p>
           </div>
-          <span className="bg-slate-900/6 dark:bg-white/14 text-slate-900 dark:text-white inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0">
-            <span className="hidden sm:inline">View all</span>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </span>
+          <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
         </button>
       )}
 
-      {/* Daily Goal + Streak + Quick Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <Card padding="sm" className="space-y-1.5 min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            <StreakGraphicIcon className="h-4.5 w-4.5 shrink-0" />
-            <span className="truncate">Study Streak</span>
-          </div>
-          <p className="font-display text-xl sm:text-2xl font-bold text-slate-950 dark:text-white tabular-nums">
-            {profile?.streakDays ?? 0} day{(profile?.streakDays ?? 0) === 1 ? '' : 's'}
+      {/* Mobile/Tablet Focus Strip (xl+ uses RightStudioRail) */}
+      <Card className="xl:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-blue-200/80 dark:border-blue-900/60">
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+            {todayMinutes}/{dailyGoalMinutes}m goal · {profile?.streakDays ?? 0}d streak ·{' '}
+            {dueTodayCount} due · {(profile?.xp ?? 0).toLocaleString()} XP
           </p>
-        </Card>
-
-        <Card padding="sm" className="space-y-2 min-w-0">
-          <div className="flex items-center justify-between gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            <span className="truncate">Daily Goal</span>
-            <span className="tabular-nums text-[#007AFF] dark:text-sky-400 shrink-0">
-              {todayMinutes}/{dailyGoalMinutes}m
-            </span>
-          </div>
-          <div className="liquid-progress-track h-2.5 w-full overflow-hidden">
-            <div
-              className="liquid-progress-fill h-full transition-all duration-300"
-              style={{ width: `${goalPct}%` }}
-            />
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
-            {goalPct >= 100 ? 'Goal met today!' : `${Math.max(0, dailyGoalMinutes - todayMinutes)}m left today`}
+          <p className="text-sm font-bold text-slate-950 dark:text-white truncate">
+            {dueTodayCount > 0
+              ? `${dueTodayCount} flashcards ready for review`
+              : nextLesson
+              ? `Next: ${nextLesson.code} ${nextLesson.title}`
+              : 'Ready to study'}
           </p>
-        </Card>
+        </div>
+        <Link
+          to={
+            dueTodayCount > 0
+              ? '/study?tab=flashcards'
+              : nextLesson
+              ? `/lessons/${nextLesson.id}`
+              : '/lessons'
+          }
+          className="shrink-0"
+        >
+          <Button size="sm" icon={<ArrowRight className="h-4 w-4" />}>
+            {dueTodayCount > 0 ? 'Review Due' : 'Continue'}
+          </Button>
+        </Link>
+      </Card>
 
-        <Card padding="sm" className="space-y-1.5 min-w-0">
-          <p className="text-xs font-semibold text-slate-500 dark:text-neutral-400 truncate">Due Today</p>
-          <p className="font-display text-xl sm:text-2xl font-bold text-blue-700 dark:text-blue-400 tabular-nums">
-            {dueTodayCount} card{dueTodayCount === 1 ? '' : 's'}
-          </p>
-        </Card>
-
-        <Card padding="sm" className="space-y-1.5 min-w-0">
-          <p className="text-xs font-semibold text-slate-500 dark:text-neutral-400 truncate">Lessons &amp; XP</p>
-          <p className="font-display text-base min-[380px]:text-xl sm:text-2xl font-bold text-slate-900 dark:text-neutral-100 tabular-nums leading-tight break-words">
-            {completedLessons.length}/{ALL_LESSONS.length} · {profile?.xp ?? 0} XP
-          </p>
-        </Card>
-      </div>
-
-      {/* Continue Built-in Lesson Card */}
-      {nextLesson && (
-        <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-blue-200/80 dark:border-blue-900/70">
-          <div className="space-y-1 min-w-0">
-            <p className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
-              Continue Curriculum · {nextLesson.course}
-            </p>
-            <h2 className="font-display text-lg font-bold text-slate-950 dark:text-neutral-100 truncate">
-              {nextLesson.code} {nextLesson.title}
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-neutral-400 line-clamp-1">
-              {nextLesson.objective}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Link to="/lessons">
-              <Button variant="outline" size="sm">
-                All {ALL_LESSONS.length}
-              </Button>
-            </Link>
-            <Link to={`/lessons/${nextLesson.id}`}>
-              <Button size="sm" icon={<ArrowRight className="h-4 w-4" />}>
-                Continue
-              </Button>
-            </Link>
-          </div>
-        </Card>
-      )}
-
-      {/* Jump Back In Study Sets */}
-      <section className="space-y-3">
+      {/* 2. My Decks Shelf (Colored Band DeckCards matching organized grid layout) */}
+      <section className="space-y-3.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
-            Jump back in
+          <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white">
+            {recentSets.length > 0 ? 'My decks' : 'Curriculum paths'}
           </h2>
           <Link
-            to="/study?tab=flashcards&view=sets"
-            className="text-xs sm:text-sm font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+            to={recentSets.length > 0 ? '/study' : '/lessons'}
+            className="text-xs sm:text-sm font-semibold text-[#007AFF] dark:text-sky-400 hover:underline"
           >
-            View all sets
+            View all
           </Link>
         </div>
 
-        {recentSets.length === 0 ? (
-          <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-base font-bold text-slate-900 dark:text-neutral-100">
-                No personal study sets yet
-              </p>
-              <p className="text-sm text-slate-600 dark:text-neutral-400">
-                Open any built-in lesson and tap &ldquo;Make Flashcards&rdquo;, or upload your own notes to generate SM-2 flashcards and quizzes.
-              </p>
-            </div>
-            <Link to="/study?tab=materials" className="shrink-0">
-              <Button size="sm" icon={<ArrowRight className="h-4 w-4" />}>
-                Add Material
-              </Button>
-            </Link>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {recentSets.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
             {recentSets.map((set) => {
               const total = set.flashcards.length || 1;
               const now = Date.now();
-              const masteredOrReviewed = set.flashcards.filter(
+              const reviewed = set.flashcards.filter(
                 (c) => (c.repetitions || 0) >= 1 || (c.nextReviewAt || 0) > now
               ).length;
-              const pct = Math.round((masteredOrReviewed / total) * 100);
-              const ringColor = RING_ACCENT[set.course] || 'text-blue-600';
+              const pct = Math.round((reviewed / total) * 100);
 
               return (
-                <Link
+                <DeckCard
                   key={set.id}
-                  to={`/study?tab=flashcards&setId=${encodeURIComponent(set.id)}`}
-                  className="apple-surface group rounded-[20px] p-4 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] transition-[transform,box-shadow,border-color] duration-200 flex items-center gap-3.5"
-                >
-                  <ProgressRing percent={pct} colorClass={ringColor} />
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-900 dark:text-neutral-100 truncate group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
-                      {set.title}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums truncate">
-                      {set.course} · {set.flashcards.length} cards
-                    </p>
-                  </div>
-                </Link>
+                  title={set.title}
+                  subtitle={`${set.flashcards.length} cards · ${set.course}`}
+                  course={set.course}
+                  progressPct={pct}
+                  completed={pct >= 100 && set.flashcards.length > 0}
+                  onClick={() => navigate(`/study?setId=${encodeURIComponent(set.id)}`)}
+                />
+              );
+            })}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            {COURSES_META.map((meta) => {
+              const allInCourse = getLessonsByCourse(meta.course);
+              const doneInCourse = allInCourse.filter((l) =>
+                completedLessons.includes(l.id)
+              ).length;
+              const pct = Math.round((doneInCourse / allInCourse.length) * 100);
+
+              return (
+                <DeckCard
+                  key={meta.course}
+                  title={meta.course}
+                  subtitle={`${allInCourse.length} lessons · ${doneInCourse} completed`}
+                  course={meta.course}
+                  progressPct={pct}
+                  completed={doneInCourse === allInCourse.length}
+                  onClick={() =>
+                    navigate(`/lessons?course=${encodeURIComponent(meta.course)}`)
+                  }
+                />
               );
             })}
           </div>
         )}
       </section>
 
-      {/* Daily Physics Challenge + Global Leadership Board Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-        <Card className="lg:col-span-2 flex flex-col justify-between gap-5">
-          <div className="flex items-start gap-4">
-            <UserAvatar
-              name={displayName}
-              avatarUrl={profile?.avatarUrl}
-              size="lg"
-              className="ring-4 ring-blue-50 dark:ring-neutral-800"
-            />
-            <div className="space-y-1 min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-400">
-                <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Daily Physics Challenge</span>
-              </div>
-              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100 tabular-nums">
-                {dueTodayCount > 0
-                  ? `${dueTodayCount} flashcard${dueTodayCount === 1 ? '' : 's'} waiting for SM-2 review today`
-                  : studySets.length > 0
-                  ? 'All due reviews done — launch a Physics quiz or calm Pomodoro block'
-                  : 'Generate flashcards from any lesson or uploaded notes to start'}
-              </h2>
-              <p className="text-sm text-slate-600 dark:text-neutral-400">
-                Honest spaced repetition with Again / Hard / Good / Easy intervals keeps formulas fresh for quizzes.
-              </p>
-            </div>
+      {/* 3. Bottom Split: Physics Studio Tools + Leadership Board */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+        <Card className="flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-neutral-100">
+              Physics Studio Tools
+            </h2>
+            <Link
+              to="/study?tab=interactive"
+              className="text-xs font-semibold text-[#007AFF] dark:text-sky-400 hover:underline shrink-0"
+            >
+              Interactive Labs
+            </Link>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link to={studySets.length > 0 ? '/study?tab=flashcards' : '/lessons'}>
-              <Button icon={<Layers className="h-4 w-4" />}>
-                {dueTodayCount > 0
-                  ? 'Review Due Cards'
-                  : studySets.length > 0
-                  ? 'Practice Flashcards'
-                  : 'Open Lessons'}
-              </Button>
+          <div className="grid grid-cols-3 gap-2.5">
+            <Link
+              to="/visualizer"
+              onPointerEnter={() => prefetchRoute('/visualizer')}
+              className="rounded-[16px] border border-stone-200/80 dark:border-white/10 bg-white/60 dark:bg-white/5 hover:border-[#007AFF]/45 p-3 transition-all space-y-1.5 group"
+            >
+              <Box className="h-4.5 w-4.5 text-[#007AFF] dark:text-sky-300" aria-hidden="true" />
+              <p className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-sky-300">
+                3D Lab
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                3D sims
+              </p>
             </Link>
-            {studySets.length > 0 && (
-              <Link to="/study?tab=quiz">
-                <Button variant="outline">Quick Quiz</Button>
-              </Link>
-            )}
-            <Link to="/study?tab=timer">
-              <Button variant="ghost" icon={<Clock className="h-4 w-4" />}>
-                Focus Timer
-              </Button>
+
+            <Link
+              to="/formulas"
+              className="rounded-[16px] border border-stone-200/80 dark:border-white/10 bg-white/60 dark:bg-white/5 hover:border-[#007AFF]/45 p-3 transition-all space-y-1.5 group"
+            >
+              <Sigma className="h-4.5 w-4.5 text-sky-600 dark:text-sky-300" aria-hidden="true" />
+              <p className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-sky-300">
+                Formulas
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                {ALL_LESSONS.length} equations
+              </p>
             </Link>
+
+            <button
+              type="button"
+              onClick={() => openCalculator()}
+              className="text-left rounded-[16px] border border-stone-200/80 dark:border-white/10 bg-white/60 dark:bg-white/5 hover:border-[#007AFF]/45 p-3 transition-all space-y-1.5 group cursor-pointer"
+            >
+              <Calculator className="h-4.5 w-4.5 text-amber-600 dark:text-amber-300" aria-hidden="true" />
+              <p className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white group-hover:text-blue-700 dark:group-hover:text-sky-300">
+                Calculator
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                Scientific
+              </p>
+            </button>
           </div>
         </Card>
 
-        <Card className="flex flex-col justify-between gap-4">
+        <Card className="flex flex-col justify-between gap-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <TrophyGraphicIcon className="h-5 w-5 shrink-0" />
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-neutral-100">
-                Global Leadership Board
+                Leadership Board
               </h2>
             </div>
-            {profile?.leaderboardJoined ? (
-              <Link
-                to="/study?tab=progress"
-                className="text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline shrink-0"
-              >
-                View all
-              </Link>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-neutral-400 shrink-0">
-                <Lock className="h-3 w-3" aria-hidden="true" />
-                Locked
-              </span>
-            )}
+            <Link
+              to="/study?tab=progress"
+              className="text-xs font-semibold text-[#007AFF] dark:text-sky-400 hover:underline shrink-0"
+            >
+              Full rank
+            </Link>
           </div>
 
-          {!profile?.leaderboardJoined ? (
-            <div className="rounded-xl border border-blue-200/80 dark:border-blue-800/70 bg-blue-50/70 dark:bg-blue-950/35 p-4 space-y-3 my-auto">
-              <div className="flex items-start gap-3">
-                <div className="h-9 w-9 rounded-full bg-white/80 dark:bg-white/10 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
-                  <Lock className="h-4 w-4" aria-hidden="true" />
-                </div>
-                <div className="space-y-1 min-w-0">
-                  <p className="text-sm font-bold text-slate-950 dark:text-white">
-                    Join to View Rankings
-                  </p>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Global leaderboard rankings are hidden until you join. Activate your entry to see top learners and share your{' '}
-                    <span className="font-bold tabular-nums">{(profile?.xp ?? 0).toLocaleString()} XP</span>.
-                  </p>
-                </div>
-              </div>
+          {!profile?.leaderboardJoined && (
+            <div className="rounded-xl border border-blue-200/80 dark:border-blue-800/70 bg-blue-50/70 dark:bg-blue-950/35 px-3 py-2 flex items-center justify-between gap-2.5">
+              <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+                Join with your {(profile?.xp ?? 0).toLocaleString()} XP
+              </p>
               <Button
                 size="sm"
-                className="w-full"
                 icon={<Trophy className="h-3.5 w-3.5" />}
                 onClick={() => setJoinModalOpen(true)}
               >
-                Join Global Leaderboard
+                Join
               </Button>
             </div>
-          ) : (
-            <>
-              {topThree.length === 0 ? (
-                <p className="text-sm text-slate-500 dark:text-neutral-400 py-4">
-                  No XP logged yet. Review cards, complete a lesson, or take a quiz to earn XP!
-                </p>
-              ) : (
-                <div className="divide-y divide-stone-100 dark:divide-neutral-800/80">
-                  {topThree.map((entry, idx) => {
-                    const isSelf = entry.uid === user?.uid;
-                    return (
-                      <div
-                        key={entry.uid}
-                        className="py-2.5 flex items-center justify-between gap-2"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className={`h-6 w-6 rounded-full text-[11px] font-bold inline-flex items-center justify-center shrink-0 tabular-nums ${
-                              RANK_MEDAL_COLORS[idx] || RANK_MEDAL_COLORS[2]
-                            }`}
-                          >
-                            {idx + 1}
-                          </span>
-                          <UserAvatar
-                            name={entry.nickname}
-                            avatarUrl={entry.avatarUrl}
-                            size="xs"
-                            tone={isSelf ? 'primary' : 'neutral'}
-                          />
-                          <span className="text-sm font-bold text-slate-900 dark:text-neutral-100 truncate">
-                            {entry.nickname}
-                            {isSelf && (
-                              <span className="ml-1 text-xs font-semibold text-blue-700 dark:text-blue-400">
-                                (You)
-                              </span>
-                            )}
-                          </span>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 text-xs font-bold tabular-nums shrink-0">
-                          {entry.xp.toLocaleString()} XP
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/60 dark:bg-emerald-950/25 px-3 py-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  Active on Global Leaderboard
-                </span>
-                <Link
-                  to="/study?tab=progress"
-                  className="font-semibold text-blue-700 dark:text-blue-400 hover:underline shrink-0"
-                >
-                  Rankings
-                </Link>
-              </div>
-            </>
           )}
 
-          <p className="text-xs text-slate-500 dark:text-neutral-400">
-            Opt-in only · Usernames &amp; XP only (RA 10173 compliant)
-          </p>
+          {topThree.length === 0 ? (
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 py-2">
+              No opted-in learners yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-stone-100 dark:divide-neutral-800/80">
+              {topThree.map((entry, idx) => {
+                const isSelf = entry.uid === user?.uid;
+                return (
+                  <div
+                    key={entry.uid}
+                    className="py-1.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`h-5.5 w-5.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center shrink-0 tabular-nums ${
+                          RANK_MEDAL_COLORS[idx] || RANK_MEDAL_COLORS[2]
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <UserAvatar
+                        name={entry.nickname}
+                        avatarUrl={entry.avatarUrl}
+                        size="xs"
+                        tone={isSelf ? 'primary' : 'neutral'}
+                      />
+                      <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-neutral-100 truncate">
+                        {entry.nickname}
+                        {isSelf && (
+                          <span className="ml-1 text-xs font-semibold text-blue-700 dark:text-blue-400">
+                            (You)
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold text-blue-700 dark:text-blue-300 tabular-nums shrink-0">
+                      {entry.xp.toLocaleString()} XP
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {profile?.leaderboardJoined && (
+            <div className="flex items-center justify-between gap-2 text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Active on Leaderboard
+              </span>
+            </div>
+          )}
         </Card>
       </div>
 

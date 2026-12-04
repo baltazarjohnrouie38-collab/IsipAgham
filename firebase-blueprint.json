@@ -84,8 +84,8 @@
         "title": { "type": "string", "minLength": 1, "maxLength": 160 },
         "course": { "type": "string", "enum": ["Physics 1", "Physics 2", "Physics 3"] },
         "reviewerSummary": { "type": "string", "minLength": 1, "maxLength": 30000 },
-        "flashcards": { "type": "array" },
-        "quizQuestions": { "type": "array" },
+        "flashcards": { "type": "array", "maxItems": 50 },
+        "quizQuestions": { "type": "array", "maxItems": 50 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -131,12 +131,31 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "role": { "type": "string", "enum": ["user", "assistant"] },
         "content": { "type": "string", "minLength": 1, "maxLength": 20000 },
         "materialTitle": { "type": "string", "maxLength": 160 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "role", "content", "createdAt"]
+    },
+    "AiChatSession": {
+      "title": "AiChatSession",
+      "description": "User-scoped AI Physics Tutor conversation thread metadata for multi-session chat history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "course": { "type": "string", "enum": ["Physics 1", "Physics 2", "Physics 3"] },
+        "contextKey": { "type": "string", "maxLength": 120 },
+        "contextLabel": { "type": "string", "maxLength": 160 },
+        "lastMessagePreview": { "type": "string", "maxLength": 240 },
+        "messageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "messageCount", "createdAt", "updatedAt"]
     },
     "VisualizerScenario": {
       "title": "VisualizerScenario",
@@ -184,6 +203,10 @@
     "/aiMessages/{messageId}": {
       "schema": { "$ref": "#/entities/AiMessage" },
       "description": "AI Physics assistant chat messages per user."
+    },
+    "/aiChatSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AiChatSession" },
+      "description": "AI Physics assistant conversation threads per user."
     },
     "/visualizerScenarios/{scenarioId}": {
       "schema": { "$ref": "#/entities/VisualizerScenario" },

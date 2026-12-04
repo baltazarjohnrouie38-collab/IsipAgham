@@ -147,10 +147,24 @@ export interface StudySession {
 export interface AiMessage {
   id: string;
   userId: string;
+  sessionId?: string;
   role: 'user' | 'assistant';
   content: string;
   materialTitle?: string;
   createdAt?: Timestamp;
+}
+
+export interface AiChatSession {
+  id: string;
+  userId: string;
+  title: string;
+  course?: PhysicsCourse;
+  contextKey?: string;
+  contextLabel?: string;
+  lastMessagePreview?: string;
+  messageCount: number;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
 }
 
 export interface LessonCheckQuestion {
@@ -163,7 +177,28 @@ export interface LessonCheckQuestion {
 
 export interface LessonKeyTerm {
   term: string;
+  symbol?: string;
+  unit?: string;
+  formulaLink?: string;
   definition: string;
+}
+
+export interface LessonWorkedExample {
+  title?: string;
+  difficulty?: 'Foundation' | 'Standard' | 'DepEd Exam Challenge';
+  problem: string;
+  solutionSteps: string[];
+  finalAnswer: string;
+}
+
+export interface DepedLessonAlignment {
+  track: string;
+  courseTitle: string;
+  quarter: string;
+  competencyCode: string;
+  contentStandard: string;
+  performanceStandard: string;
+  learningCompetency: string;
 }
 
 export interface BuiltInLesson {
@@ -176,13 +211,12 @@ export interface BuiltInLesson {
   objective: string;
   keyFormula: string;
   explanation: string;
+  depedAlignment?: DepedLessonAlignment;
   keyTerms?: LessonKeyTerm[];
   realWorldExamples?: string[];
-  workedExample: {
-    problem: string;
-    solutionSteps: string[];
-    finalAnswer: string;
-  };
+  workedExample: LessonWorkedExample;
+  additionalExamples?: LessonWorkedExample[];
+  commonMistakes?: string[];
   checkQuestions: LessonCheckQuestion[];
   suggestedSceneId?: string;
 }

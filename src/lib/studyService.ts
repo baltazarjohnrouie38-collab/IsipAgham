@@ -22,7 +22,13 @@ import {
   isOfflineOrTransientFirestoreError,
   OperationType,
 } from './firebase';
+import {
+  enqueueOfflineProgressMutation,
+  isNavigatorOnline,
+  queueOfflineStudySetFlashcards,
+} from './offlineProgressSync';
 import type {
+  AiChatSession,
   AiMessage,
   FlashcardItem,
   LeaderboardEntry,
@@ -222,7 +228,7 @@ export async function saveStudySet(params: {
 }): Promise<string> {
   const id = makeDocId('set');
   const now = Date.now();
-  const formattedCards: FlashcardItem[] = params.flashcards.slice(0, 30).map((c, idx) => ({
+  const formattedCards: FlashcardItem[] = params.flashcards.slice(0, 50).map((c, idx) => ({
     id: `card_${idx}_${now}`,
     front: c.front.slice(0, 500),
     back: c.back.slice(0, 1000),
@@ -233,7 +239,7 @@ export async function saveStudySet(params: {
     nextReviewAt: now,
   }));
 
-  const formattedQuestions: QuizQuestion[] = params.quizQuestions.slice(0, 30).map((q, idx) => ({
+  const formattedQuestions: QuizQuestion[] = params.quizQuestions.slice(0, 50).map((q, idx) => ({
     id: `q_${idx}_${now}`,
     type: q.type || 'mcq',
     question: q.question.slice(0, 500),
@@ -278,13 +284,54 @@ export async function renameStudySet(setId: string, newTitle: string): Promise<v
   }
 }
 
+export async function updateStudySetReviewerSummary(
+  setId: string,
+  reviewerSummary: string
+): Promise<void> {
+  const cleanSummary = reviewerSummary.trim().slice(0, 28000);
+  if (!cleanSummary) return;
+  try {
+    await updateDoc(doc(db, 'studySets', setId), {
+      reviewerSummary: cleanSummary,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `studySets/${setId}`);
+  }
+}
+
 export async function updateStudySetFlashcards(
   setId: string,
   flashcards: FlashcardItem[]
 ): Promise<void> {
+  const cleanCards = flashcards.slice(0, 50);
+  const uid = auth.currentUser?.uid;
+  if (!isNavigatorOnline() && uid) {
+    await queueOfflineStudySetFlashcards(uid, setId, cleanCards);
+    return;
+  }
   try {
     await updateDoc(doc(db, 'studySets', setId), {
-      flashcards: flashcards.slice(0, 30),
+      flashcards: cleanCards,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    if (uid && isOfflineOrTransientFirestoreError(error)) {
+      await queueOfflineStudySetFlashcards(uid, setId, cleanCards);
+      return;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `studySets/${setId}`);
+  }
+}
+
+export async function updateStudySetQuizQuestions(
+  setId: string,
+  quizQuestions: QuizQuestion[]
+): Promise<void> {
+  const cleanQuestions = quizQuestions.slice(0, 50);
+  try {
+    await updateDoc(doc(db, 'studySets', setId), {
+      quizQuestions: cleanQuestions,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -312,12 +359,32 @@ export async function saveQuizAttempt(params: {
   const id = makeDocId('quiz');
   const percentage =
     params.totalQuestions > 0 ? Math.round((params.score / params.totalQuestions) * 100) : 0;
+  const payload = {
+    docId: id,
+    userId: params.userId,
+    studySetId: params.studySetId,
+    studySetTitle: params.studySetTitle.slice(0, 160),
+    course: params.course,
+    score: params.score,
+    totalQuestions: params.totalQuestions,
+    percentage,
+    xpEarned: params.xpEarned,
+  };
+  if (!isNavigatorOnline()) {
+    await enqueueOfflineProgressMutation({
+      id: `quiz_${id}`,
+      uid: params.userId,
+      kind: 'quiz_attempt',
+      payload,
+    });
+    return;
+  }
   try {
     await setDoc(doc(db, 'quizAttempts', id), {
       id,
       userId: params.userId,
       studySetId: params.studySetId,
-      studySetTitle: params.studySetTitle.slice(0, 160),
+      studySetTitle: payload.studySetTitle,
       course: params.course,
       score: params.score,
       totalQuestions: params.totalQuestions,
@@ -326,6 +393,15 @@ export async function saveQuizAttempt(params: {
       createdAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineOrTransientFirestoreError(error)) {
+      await enqueueOfflineProgressMutation({
+        id: `quiz_${id}`,
+        uid: params.userId,
+        kind: 'quiz_attempt',
+        payload,
+      });
+      return;
+    }
     handleFirestoreError(error, OperationType.CREATE, `quizAttempts/${id}`);
   }
 }
@@ -338,17 +414,46 @@ export async function saveStudySession(params: {
   xpEarned: number;
 }): Promise<void> {
   const id = makeDocId('sess');
+  const cleanDuration = Math.max(0, Math.round(params.durationSeconds));
+  const cleanCards = Math.max(0, Math.round(params.cardsReviewed));
+  const cleanXp = Math.max(0, Math.round(params.xpEarned));
+  const payload = {
+    docId: id,
+    userId: params.userId,
+    type: params.type,
+    durationSeconds: cleanDuration,
+    cardsReviewed: cleanCards,
+    xpEarned: cleanXp,
+  };
+  if (!isNavigatorOnline()) {
+    await enqueueOfflineProgressMutation({
+      id: `sess_${id}`,
+      uid: params.userId,
+      kind: 'study_session',
+      payload,
+    });
+    return;
+  }
   try {
     await setDoc(doc(db, 'studySessions', id), {
       id,
       userId: params.userId,
       type: params.type,
-      durationSeconds: Math.max(0, Math.round(params.durationSeconds)),
-      cardsReviewed: Math.max(0, Math.round(params.cardsReviewed)),
-      xpEarned: Math.max(0, Math.round(params.xpEarned)),
+      durationSeconds: cleanDuration,
+      cardsReviewed: cleanCards,
+      xpEarned: cleanXp,
       createdAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineOrTransientFirestoreError(error)) {
+      await enqueueOfflineProgressMutation({
+        id: `sess_${id}`,
+        uid: params.userId,
+        kind: 'study_session',
+        payload,
+      });
+      return;
+    }
     handleFirestoreError(error, OperationType.CREATE, `studySessions/${id}`);
   }
 }
@@ -532,10 +637,18 @@ const REMOVED_LEADERBOARD_ACCOUNTS = new Set(['prodlax6uzhb', 'prode1lxavy3']);
 const LEADERBOARD_CACHE_TTL_MS = 45_000;
 const LEADERBOARD_FETCH_LIMIT = 50;
 
-let leaderboardCache: { entries: LeaderboardEntry[]; fetchedAt: number } | null = null;
+let leaderboardCache: { entries: LeaderboardEntry[]; fetchedAt: number; uid: string } | null = null;
 let leaderboardInFlight: Promise<LeaderboardEntry[]> | null = null;
 const leaderboardSubscribers = new Set<(entries: LeaderboardEntry[]) => void>();
 let leaderboardPollTimer: number | null = null;
+
+export function resetLeaderboardCache(): void {
+  leaderboardCache = null;
+  leaderboardInFlight = null;
+  if (!auth.currentUser && leaderboardSubscribers.size > 0) {
+    leaderboardSubscribers.forEach((cb) => cb([]));
+  }
+}
 
 export function invalidateLeaderboardCache(): void {
   leaderboardCache = null;
@@ -545,9 +658,15 @@ export function invalidateLeaderboardCache(): void {
 }
 
 async function fetchTopLeaderboardOnce(force = false): Promise<LeaderboardEntry[]> {
+  const currentUid = auth.currentUser?.uid || null;
+  if (!currentUid) {
+    return [];
+  }
+
   if (
     !force &&
     leaderboardCache &&
+    leaderboardCache.uid === currentUid &&
     Date.now() - leaderboardCache.fetchedAt < LEADERBOARD_CACHE_TTL_MS
   ) {
     return leaderboardCache.entries;
@@ -595,16 +714,19 @@ async function fetchTopLeaderboardOnce(force = false): Promise<LeaderboardEntry[
       }
 
       const list = Array.from(merged.values()).sort((a, b) => (b.xp || 0) - (a.xp || 0));
-      leaderboardCache = { entries: list, fetchedAt: Date.now() };
+      if (auth.currentUser?.uid === currentUid) {
+        leaderboardCache = { entries: list, fetchedAt: Date.now(), uid: currentUid };
+      }
       return list;
     } catch (error) {
       const code = (error as { code?: string })?.code ?? '';
       if (code === 'permission-denied') {
-        leaderboardCache = { entries: [], fetchedAt: Date.now() };
+        // Do not poison the cache for 45s across account switches or rule propagation
+        leaderboardCache = null;
         return [];
       }
       reportSnapshotError(error, OperationType.LIST, 'leaderboard');
-      return leaderboardCache?.entries ?? [];
+      return leaderboardCache?.uid === currentUid ? leaderboardCache.entries : [];
     } finally {
       leaderboardInFlight = null;
     }
@@ -620,7 +742,8 @@ async function refreshLeaderboard(force = false): Promise<void> {
 
 export function subscribeLeaderboard(onData: (entries: LeaderboardEntry[]) => void) {
   leaderboardSubscribers.add(onData);
-  if (leaderboardCache) {
+  const currentUid = auth.currentUser?.uid || null;
+  if (leaderboardCache && leaderboardCache.uid === currentUid) {
     onData(leaderboardCache.entries);
   }
   void refreshLeaderboard(false);
@@ -641,6 +764,135 @@ export function subscribeLeaderboard(onData: (entries: LeaderboardEntry[]) => vo
   };
 }
 
+export function subscribeAiChatSessions(
+  userId: string,
+  onData: (sessions: AiChatSession[]) => void
+) {
+  const q = query(
+    collection(db, 'aiChatSessions'),
+    where('userId', '==', userId),
+    limit(100)
+  );
+  return subscribeMultiplexedUserCollection(
+    `aiChatSessions:${userId}`,
+    q,
+    'aiChatSessions',
+    (docs) =>
+      docs
+        .map((d) => d.data() as AiChatSession)
+        .sort((a, b) => {
+          const ta = a.updatedAt?.toMillis
+            ? a.updatedAt.toMillis()
+            : a.createdAt?.toMillis
+            ? a.createdAt.toMillis()
+            : 0;
+          const tb = b.updatedAt?.toMillis
+            ? b.updatedAt.toMillis()
+            : b.createdAt?.toMillis
+            ? b.createdAt.toMillis()
+            : 0;
+          return tb - ta;
+        }),
+    onData
+  );
+}
+
+export async function createAiChatSession(params: {
+  userId: string;
+  title: string;
+  course?: PhysicsCourse;
+  contextKey?: string;
+  contextLabel?: string;
+  lastMessagePreview?: string;
+  messageCount?: number;
+}): Promise<string> {
+  const id = makeDocId('chat');
+  const cleanTitle = params.title.trim().replace(/\s+/g, ' ').slice(0, 120) || 'Physics Study Chat';
+  const cleanPreview = (params.lastMessagePreview || '').trim().replace(/\s+/g, ' ').slice(0, 240);
+  try {
+    await setDoc(doc(db, 'aiChatSessions', id), {
+      id,
+      userId: params.userId,
+      title: cleanTitle,
+      ...(params.course ? { course: params.course } : {}),
+      ...(params.contextKey ? { contextKey: params.contextKey.slice(0, 120) } : {}),
+      ...(params.contextLabel ? { contextLabel: params.contextLabel.slice(0, 160) } : {}),
+      ...(cleanPreview ? { lastMessagePreview: cleanPreview } : {}),
+      messageCount: Math.max(0, Math.round(params.messageCount ?? 0)),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `aiChatSessions/${id}`);
+  }
+}
+
+export async function updateAiChatSession(
+  sessionId: string,
+  updates: {
+    title?: string;
+    course?: PhysicsCourse;
+    contextKey?: string;
+    contextLabel?: string;
+    lastMessagePreview?: string;
+    messageCount?: number;
+  }
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof updates.title === 'string') {
+    const clean = updates.title.trim().replace(/\s+/g, ' ').slice(0, 120);
+    if (clean) payload.title = clean;
+  }
+  if (updates.course) payload.course = updates.course;
+  if (typeof updates.contextKey === 'string') payload.contextKey = updates.contextKey.slice(0, 120);
+  if (typeof updates.contextLabel === 'string') {
+    payload.contextLabel = updates.contextLabel.slice(0, 160);
+  }
+  if (typeof updates.lastMessagePreview === 'string') {
+    payload.lastMessagePreview = updates.lastMessagePreview.trim().replace(/\s+/g, ' ').slice(0, 240);
+  }
+  if (typeof updates.messageCount === 'number' && Number.isFinite(updates.messageCount)) {
+    payload.messageCount = Math.max(0, Math.min(5000, Math.round(updates.messageCount)));
+  }
+  try {
+    await updateDoc(doc(db, 'aiChatSessions', sessionId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `aiChatSessions/${sessionId}`);
+  }
+}
+
+export async function deleteAiChatSession(userId: string, sessionId: string): Promise<void> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'aiMessages'), where('userId', '==', userId))
+    );
+    const matchingMsgs = snap.docs.filter((d) => {
+      const data = d.data() as AiMessage;
+      return sessionId === '__legacy__' ? !data.sessionId : data.sessionId === sessionId;
+    });
+
+    const BATCH_LIMIT = 450;
+    const refs = [
+      ...matchingMsgs.map((d) => d.ref),
+      ...(sessionId !== '__legacy__' ? [doc(db, 'aiChatSessions', sessionId)] : []),
+    ];
+
+    const commits: Promise<void>[] = [];
+    for (let i = 0; i < refs.length; i += BATCH_LIMIT) {
+      const chunk = refs.slice(i, i + BATCH_LIMIT);
+      const batch = writeBatch(db);
+      chunk.forEach((r) => batch.delete(r));
+      commits.push(batch.commit());
+    }
+    await Promise.all(commits);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `aiChatSessions/${sessionId}`);
+  }
+}
+
 export function subscribeAiMessages(
   userId: string,
   onData: (messages: AiMessage[]) => void
@@ -648,7 +900,7 @@ export function subscribeAiMessages(
   const q = query(
     collection(db, 'aiMessages'),
     where('userId', '==', userId),
-    limit(200)
+    limit(400)
   );
   return subscribeMultiplexedUserCollection(
     `aiMessages:${userId}`,
@@ -668,6 +920,7 @@ export function subscribeAiMessages(
 
 export async function saveAiMessage(params: {
   userId: string;
+  sessionId?: string;
   role: 'user' | 'assistant';
   content: string;
   materialTitle?: string;
@@ -677,6 +930,7 @@ export async function saveAiMessage(params: {
     await setDoc(doc(db, 'aiMessages', id), {
       id,
       userId: params.userId,
+      ...(params.sessionId ? { sessionId: params.sessionId.slice(0, 128) } : {}),
       role: params.role,
       content: params.content.slice(0, 19500),
       ...(params.materialTitle ? { materialTitle: params.materialTitle.slice(0, 160) } : {}),
@@ -689,16 +943,21 @@ export async function saveAiMessage(params: {
 
 export async function clearAiMessages(userId: string): Promise<void> {
   try {
-    const snap = await getDocs(
-      query(collection(db, 'aiMessages'), where('userId', '==', userId))
-    );
-    if (snap.empty) return;
+    const [msgSnap, sessSnap] = await Promise.all([
+      getDocs(query(collection(db, 'aiMessages'), where('userId', '==', userId))),
+      getDocs(query(collection(db, 'aiChatSessions'), where('userId', '==', userId))),
+    ]);
+    const refs = [
+      ...msgSnap.docs.map((d) => d.ref),
+      ...sessSnap.docs.map((d) => d.ref),
+    ];
+    if (refs.length === 0) return;
     const BATCH_LIMIT = 450;
     const commits: Promise<void>[] = [];
-    for (let i = 0; i < snap.docs.length; i += BATCH_LIMIT) {
-      const chunk = snap.docs.slice(i, i + BATCH_LIMIT);
+    for (let i = 0; i < refs.length; i += BATCH_LIMIT) {
+      const chunk = refs.slice(i, i + BATCH_LIMIT);
       const batch = writeBatch(db);
-      chunk.forEach((d) => batch.delete(d.ref));
+      chunk.forEach((r) => batch.delete(r));
       commits.push(batch.commit());
     }
     await Promise.all(commits);

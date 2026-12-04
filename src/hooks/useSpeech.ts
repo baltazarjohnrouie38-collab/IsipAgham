@@ -69,8 +69,13 @@ function storeVoice(voice: NaturalVoiceName) {
   window.dispatchEvent(new CustomEvent(VOICE_EVENT_NAME, { detail: voice }));
 }
 
-export function cleanPhysicsSpeechText(raw: string): string {
+export type SpeechFilterMode = 'important' | 'exact';
+
+function normalizeSpeechUnitsAndMath(raw: string): string {
   return raw
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\[redacted-[^\]]+\]|\[student\]|\[\d+(?:,\s*\d+)*\]/gi, ' ')
     .replace(/\$\$/g, ' ')
     .replace(/\$/g, '')
     .replace(/\\(?:left|right|displaystyle|quad|qquad|,|;)\b/g, ' ')
@@ -112,6 +117,10 @@ export function cleanPhysicsSpeechText(raw: string): string {
     .replace(/\bkm\/h\b/gi, 'kilometers per hour')
     .replace(/\brad\/s\^\{?2\}?/gi, 'radians per second squared')
     .replace(/\brad\/s\b/gi, 'radians per second')
+    .replace(/\bJ\/s\b/g, 'joules per second')
+    .replace(/\bN\/m\b/g, 'newtons per meter')
+    .replace(/\bN\/C\b/g, 'newtons per coulomb')
+    .replace(/\bkg\/m\^\{?3\}?|\bkg\/m³/gi, 'kilograms per cubic meter')
     .replace(/\^\{?2\}?/g, ' squared')
     .replace(/\^\{?3\}?/g, ' cubed')
     .replace(/\^\{(-?\d+)\}/g, ' to the power of $1')
@@ -121,12 +130,185 @@ export function cleanPhysicsSpeechText(raw: string): string {
     .replace(/\s*=\s*/g, ' equals ')
     .replace(/\s*\+\s*/g, ' plus ')
     .replace(/(\d)\s*-\s*(\d)/g, '$1 minus $2')
-    .replace(/\s*\/\s*/g, ' divided by ')
+    .replace(/\band\/or\b/gi, 'or')
+    .replace(/\b([A-Za-z]{2,})\s*\/\s*([A-Za-z]{2,})\b/g, '$1 or $2')
+    .replace(/([A-Za-z0-9)])\s*\/\s*([A-Za-z0-9(])/g, '$1 divided by $2')
     .replace(/[{}]/g, ' ')
     .replace(/[*#_`~|]/g, ' ')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function stripInlineClutterForSpeech(text: string): string {
+  return text
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\[redacted-[^\]]+\]|\[student\]|\[\d+(?:,\s*\d+)*\]/gi, '')
+    .replace(/\((?:see|refer to|cf\.|fig\.?|figure|table|page|p\.|pp\.|slide)\b[^)]*\)/gi, '')
+    .replace(/\((?:e\.g\.|for example|for instance|such as|i\.e\.|in other words|note:|recall|optional)[^)]*\)/gi, '')
+    .replace(/\(([^()]{48,})\)/g, (_m, inner: string) =>
+      /\b(?:SI|unit|units|joule|newton|watt|volt|ohm|meter|second)\b/i.test(inner)
+        ? `(${inner})`
+        : ''
+    )
+    .replace(
+      /^(?:Sure!|Of course!|Great question!|Good question!|Welcome to[^.!?]*[.!?]|Here is[^:]*:|Here's[^:]*:|Below is[^:]*:|Let's break this down[^.!?]*[.!?]|Let's explore[^.!?]*[.!?])\s*/i,
+      ''
+    )
+    .replace(/^(?:Course|Subject|Module|Lesson\s+\d+(?:\.\d+)?|Learning Objective|Objective)\s*:\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isFillerOrUnnecessarySentence(sentence: string): boolean {
+  const s = sentence.trim();
+  if (!s || s.length < 3) return true;
+  if (
+    /^(?:sure|of course|great question|good question|let's break this down|here is|here's|below is|in summary, let's|hope this helps|feel free to ask|always (?:verify|confirm|check) with your (?:physics )?teacher|do not type personal info|remember to always check)\b/i.test(
+      s
+    )
+  ) {
+    return true;
+  }
+  if (/^(?:see|refer to)\s+(?:figure|fig\.?|table|page|slide|diagram)\b/i.test(s)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Extracts only the high-value core concepts, definitions, formulas, exam traps,
+ * and final conclusions from reviewers, lessons, and AI answers—dropping filler,
+ * intermediate arithmetic plugging, citations, and parenthetical clutter.
+ */
+export function extractImportantSpeechText(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+
+  const lines = trimmed.split(/\r?\n/);
+  const isStructuredOrLong = trimmed.length > 360 || lines.length > 3;
+
+  if (!isStructuredOrLong) {
+    const sentences = stripInlineClutterForSpeech(trimmed)
+      .split(/(?<=[.!?])\s+/)
+      .filter((s) => !isFillerOrUnnecessarySentence(s));
+    const joined = sentences.join(' ').trim();
+    return joined || stripInlineClutterForSpeech(trimmed);
+  }
+
+  const keptSegments: string[] = [];
+  let skipSection = false;
+  let inStepSolution = false;
+  let totalChars = 0;
+  const MAX_IMPORTANT_CHARS = 2600;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (/^-{3,}$/.test(line) || /^\|[-:\s|]+\|$/.test(line)) continue;
+
+    // Detect markdown headings (#, ##, ###)
+    const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch) {
+      const headingTitle = stripInlineClutterForSpeech(headingMatch[1].replace(/[*`]/g, ''));
+      inStepSolution = false;
+      skipSection = /^(?:worked examples?|sample problems?|practice (?:problems?|exercises?)|references?|bibliography|table of contents|appendix|disclaimer|real-?world examples?)\b/i.test(
+        headingTitle
+      );
+      if (!skipSection && headingTitle) {
+        const chunk = headingTitle.endsWith('.') ? headingTitle : `${headingTitle}.`;
+        if (totalChars + chunk.length + 1 <= MAX_IMPORTANT_CHARS) {
+          keptSegments.push(chunk);
+          totalChars += chunk.length + 1;
+        }
+      }
+      continue;
+    }
+
+    if (skipSection) continue;
+
+    const cleanLine = stripInlineClutterForSpeech(line.replace(/^[-*•]\s+/, '').replace(/^\d+\.\s+/, ''));
+    if (!cleanLine) continue;
+
+    // Detect AI Tutor step-by-step blocks: skip verbose Given & intermediate arithmetic substitution, keep Formula & Final Answer
+    if (/^\*\*?Given\b/i.test(cleanLine) || /^Given:/i.test(cleanLine)) {
+      continue;
+    }
+    if (/^\*\*?Step-by-step/i.test(cleanLine) || /^Step-by-step/i.test(cleanLine)) {
+      inStepSolution = true;
+      continue;
+    }
+    if (/^\*\*?(?:Final Answer|Conclusion|Key Takeaway)/i.test(cleanLine)) {
+      inStepSolution = false;
+    }
+
+    if (
+      inStepSolution &&
+      !/\b(?:final answer|therefore|hence|thus|law|principle|formula)\b/i.test(cleanLine) &&
+      (/^(?:\*\*)?Step\s*\d+/i.test(cleanLine) ||
+        /\b(?:substitute|substituting|plug in|plugging|multiply|divide|simplifying)\b/i.test(cleanLine))
+    ) {
+      continue;
+    }
+
+    // For long documents (> 900 chars), skip long narrative examples ("For example...", "Suppose a...")
+    if (
+      trimmed.length > 900 &&
+      /^(?:for example|for instance|imagine|suppose a|consider a)\b/i.test(cleanLine) &&
+      !/\b(?:formula|law|equals|=|must|never|always)\b/i.test(cleanLine)
+    ) {
+      continue;
+    }
+
+    // Condense multi-sentence paragraphs to their essential core sentences + formula/rule sentences
+    const rawSentences = cleanLine.split(/(?<=[.!?])\s+/);
+    const selectedSentences: string[] = [];
+    for (let i = 0; i < rawSentences.length; i += 1) {
+      const sentence = rawSentences[i].trim();
+      if (isFillerOrUnnecessarySentence(sentence)) continue;
+      const isCoreRule =
+        i === 0 ||
+        /\$\$|\$|\\frac|=|\b(?:formula|law|principle|defined as|si unit|key|takeaway|important|never|always|final answer)\b/i.test(
+          sentence
+        );
+      if (isCoreRule || selectedSentences.length < 2) {
+        selectedSentences.push(sentence);
+      }
+      if (trimmed.length > 900 && selectedSentences.length >= 2) {
+        break;
+      }
+    }
+
+    const condensed = selectedSentences.join(' ').trim();
+    if (!condensed) continue;
+
+    const withPeriod = /[.!?]$/.test(condensed) ? condensed : `${condensed}.`;
+    if (totalChars + withPeriod.length + 1 > MAX_IMPORTANT_CHARS) {
+      // Still try to preserve a Final Answer if room allows or stop cleanly
+      if (/^(?:\*\*)?Final Answer/i.test(condensed) && keptSegments.length > 0) {
+        keptSegments.pop();
+        keptSegments.push(withPeriod);
+      }
+      break;
+    }
+    keptSegments.push(withPeriod);
+    totalChars += withPeriod.length + 1;
+  }
+
+  if (keptSegments.length > 0) {
+    return keptSegments.join(' ').trim();
+  }
+
+  // Fallback if everything matched a filtered block (e.g. a pure worked example)
+  return stripInlineClutterForSpeech(trimmed).slice(0, MAX_IMPORTANT_CHARS);
+}
+
+export function cleanPhysicsSpeechText(
+  raw: string,
+  mode: SpeechFilterMode = 'important'
+): string {
+  const prepared = mode === 'important' ? extractImportantSpeechText(raw) : raw;
+  return normalizeSpeechUnitsAndMath(prepared);
 }
 
 function splitIntoSpeechChunks(text: string, maxChunkLen = 420): string[] {
@@ -504,8 +686,8 @@ export function useSpeech() {
   );
 
   const speak = useCallback(
-    (rawText: string) => {
-      const cleaned = cleanPhysicsSpeechText(rawText);
+    (rawText: string, options?: { mode?: SpeechFilterMode }) => {
+      const cleaned = cleanPhysicsSpeechText(rawText, options?.mode ?? 'important');
       if (!supported || !cleaned) return;
 
       stop();
