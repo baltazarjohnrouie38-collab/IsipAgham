@@ -5,7 +5,7 @@ import {
   Calculator,
   CheckSquare,
   ChevronDown,
-  Layers,
+  Flame,
   LogOut,
   Moon,
   Plus,
@@ -30,7 +30,6 @@ import { OfflineBanner } from '../ui/OfflineBanner';
 import {
   HomeGraphicIcon,
   LessonsGraphicIcon,
-  ProfileGraphicIcon,
   StudyGraphicIcon,
   TutorGraphicIcon,
   VisualizerGraphicIcon,
@@ -38,7 +37,6 @@ import {
 import { PWAInstallButton } from '../ui/PWAInstallButton';
 import { UserAvatar } from '../ui/UserAvatar';
 import { QuickFormulasOverlay } from '../study/QuickFormulasOverlay';
-import { RightStudioRail } from './RightStudioRail';
 
 interface NavItem {
   to: string;
@@ -49,34 +47,25 @@ interface NavItem {
   matchPaths?: string[];
 }
 
-const SIDEBAR_NAV: NavItem[] = [
+const PRIMARY_NAV: NavItem[] = [
   { to: '/', label: 'Home', mobileLabel: 'Home', icon: HomeGraphicIcon, end: true },
   {
-    to: '/study',
-    label: 'My Decks',
-    mobileLabel: 'Decks',
-    icon: StudyGraphicIcon,
-    matchPaths: ['/study'],
-  },
-  {
     to: '/lessons',
-    label: 'Lessons',
+    label: 'Curriculum',
     mobileLabel: 'Lessons',
     icon: LessonsGraphicIcon,
     matchPaths: ['/lessons', '/formulas'],
   },
+  {
+    to: '/study',
+    label: 'Study Studio',
+    mobileLabel: 'Study',
+    icon: StudyGraphicIcon,
+    matchPaths: ['/study', '/checklist'],
+  },
   { to: '/visualizer', label: '3D Lab', mobileLabel: '3D Lab', icon: VisualizerGraphicIcon },
   { to: '/ai', label: 'AI Tutor', mobileLabel: 'AI Tutor', icon: TutorGraphicIcon },
-  {
-    to: '/profile',
-    label: 'Profile',
-    mobileLabel: 'Profile',
-    icon: ProfileGraphicIcon,
-    matchPaths: ['/profile', '/checklist'],
-  },
 ];
-
-const MOBILE_NAV = SIDEBAR_NAV.slice(0, 5);
 
 const COURSE_SWATCH: Record<PhysicsCourse, string> = {
   'Physics 1': 'bg-[#007AFF]',
@@ -88,6 +77,7 @@ export const AppShell: React.FC = () => {
   const { profile, updateUserProfile, toggleChecklistItem, signOutUser } = useAuth();
   const {
     studySets,
+    dueTodayCount,
     unreadCount,
     bellOpen,
     setBellOpen,
@@ -175,17 +165,11 @@ export const AppShell: React.FC = () => {
   };
 
   const displayName = profile?.nickname || profile?.username || 'Student';
+  const streakDays = profile?.streakDays ?? 0;
   const remindersEnabled = Boolean(profile?.notificationsEnabled);
   const isNotificationsPage = location.pathname === '/notifications';
   const currentSearchParams = new URLSearchParams(location.search);
-  const activeDeckId = location.pathname === '/study' ? currentSearchParams.get('setId') : null;
-
-  // Show the calm right studio rail on core overview/study screens; keep AI Tutor & 3D Lab spacious
-  const showRightRail =
-    location.pathname === '/' ||
-    location.pathname === '/study' ||
-    location.pathname === '/lessons' ||
-    location.pathname === '/formulas';
+  const activeSetId = location.pathname === '/study' ? currentSearchParams.get('setId') : null;
 
   const isNavItemActive = (item: NavItem, routerIsActive: boolean) => {
     if (routerIsActive) return true;
@@ -207,6 +191,9 @@ export const AppShell: React.FC = () => {
     navigate('/notifications');
   };
 
+  const completedCount = (profile?.lessonsCompleted || []).length;
+  const completedPct = Math.min(100, Math.round((completedCount / ALL_LESSONS.length) * 100));
+
   return (
     <div className="relative min-h-dvh text-slate-950 dark:text-slate-50 flex flex-col lg:flex-row">
       {/* Apple iOS System Grouped Canvas Background */}
@@ -215,18 +202,21 @@ export const AppShell: React.FC = () => {
         aria-hidden="true"
       />
 
-      {/* Desktop Left Navigation Rail (Organized like reference + Liquid Glass aesthetic) */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-4 lg:left-4 liquid-glass-strong rounded-[28px] z-30 overflow-hidden">
+      {/* Desktop Left Liquid Glass Navigation Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-68 lg:fixed lg:inset-y-4 lg:left-4 liquid-glass-strong rounded-[28px] z-30 overflow-hidden">
         <div className="h-16 px-5 flex items-center justify-between shrink-0">
           <NavLink to="/" className="inline-flex items-center focus-visible:outline-none">
             <Logo size="sm" />
           </NavLink>
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+            {profile?.course || 'Physics 1'}
+          </span>
         </div>
 
-        {/* Navigation Links + Study / + Add CTAs */}
+        {/* 5 Clean Primary Destinations + 1 Create Action + Grouped Tools */}
         <div className="px-3 space-y-3.5">
-          <nav className="space-y-0.5" aria-label="Main navigation">
-            {SIDEBAR_NAV.map((item) => {
+          <nav className="space-y-1" aria-label="Main navigation">
+            {PRIMARY_NAV.map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -237,15 +227,15 @@ export const AppShell: React.FC = () => {
                   onTouchStart={() => prefetchRoute(item.to)}
                   className={({ isActive }) => {
                     const active = isNavItemActive(item, isActive);
-                    return `group flex items-center gap-3 px-3 min-h-[40px] rounded-[14px] text-sm font-semibold transition-colors duration-100 whitespace-nowrap ${
+                    return `group flex items-center gap-3 px-3 min-h-[42px] rounded-[16px] text-sm font-semibold transition-colors duration-100 whitespace-nowrap ${
                       active
                         ? 'liquid-lens-active'
                         : 'text-slate-700 dark:text-slate-200 hover:bg-white/55 dark:hover:bg-white/10 hover:text-slate-950 dark:hover:text-white'
                     }`;
                   }}
                 >
-                  <span className="h-6.5 w-6.5 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-100 group-hover:scale-105">
-                    <Icon className="h-5 w-5" />
+                  <span className="h-7 w-7 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-100 group-hover:scale-105">
+                    <Icon className="h-5.5 w-5.5" />
                   </span>
                   <span>{item.label}</span>
                 </NavLink>
@@ -253,34 +243,56 @@ export const AppShell: React.FC = () => {
             })}
           </nav>
 
-          <div className="space-y-2 pt-1">
-            <Link
-              to="/study?tab=flashcards"
-              className="liquid-btn-primary w-full min-h-[40px] px-4 rounded-full text-sm font-semibold flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.97]"
-            >
-              <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Study</span>
-            </Link>
+          <div className="space-y-2 pt-0.5">
             <Link
               to="/study?tab=materials"
-              className="liquid-btn-outline w-full min-h-[38px] px-4 rounded-full text-sm font-semibold flex items-center justify-center gap-1.5 transition-transform duration-150 active:scale-[0.97]"
+              className="liquid-btn-primary w-full min-h-[42px] px-4 rounded-full text-sm font-semibold flex items-center justify-center gap-2 transition-transform duration-200 [transition-timing-function:cubic-bezier(0.22,1.25,0.36,1)] active:scale-[0.96]"
             >
               <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Add</span>
+              <span>New Study Set</span>
             </Link>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={toggleCalculator}
+                aria-label="Open Personal Physics Calculator"
+                className={`min-h-[36px] px-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  calculatorOpen
+                    ? 'liquid-lens-active'
+                    : 'liquid-btn-outline text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <Calculator className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
+                <span>Calculator</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormulasOpen(true)}
+                aria-label="Open Quick Formulas overlay"
+                className={`min-h-[36px] px-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  formulasOpen || location.pathname === '/formulas'
+                    ? 'liquid-lens-active'
+                    : 'liquid-btn-outline text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <Sigma className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
+                <span>Formulas</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Scrollable "My decks" Quick-Jump List */}
+        {/* Scrollable Saved Study Sets Quick-Jump List */}
         <div className="mt-4 pt-3.5 border-t border-slate-900/10 dark:border-white/10 flex-1 flex flex-col min-h-0 px-3">
           <div className="flex items-center justify-between px-2 mb-1.5">
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-              My decks
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+              Saved study sets
             </span>
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                aria-label="Search decks"
+                aria-label="Search study sets"
                 onClick={() => {
                   setShowDeckSearch((v) => !v);
                   if (showDeckSearch) setDeckQuery('');
@@ -291,7 +303,7 @@ export const AppShell: React.FC = () => {
               </button>
               <Link
                 to="/study?tab=materials"
-                aria-label="Create new deck"
+                aria-label="Create new study set"
                 className="h-7 w-7 rounded-full flex items-center justify-center text-slate-500 hover:text-slate-950 hover:bg-white/60 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -305,38 +317,32 @@ export const AppShell: React.FC = () => {
                 type="search"
                 value={deckQuery}
                 onChange={(e) => setDeckQuery(e.target.value)}
-                placeholder="Filter decks..."
-                aria-label="Filter decks"
+                placeholder="Filter sets..."
+                aria-label="Filter study sets"
                 className="w-full h-8 rounded-full border border-white/80 dark:border-white/15 bg-white/75 dark:bg-slate-950/60 px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
               />
             </div>
           )}
 
-          <div className="flex-1 overflow-y-auto space-y-0.5 pb-3 pr-0.5">
+          <div className="flex-1 overflow-y-auto space-y-0.5 pb-2 pr-0.5">
             {filteredSets.length === 0 ? (
-              <div className="px-2 py-2.5 text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
+              <div className="px-2 py-2.5 text-xs text-slate-500 dark:text-slate-400 space-y-1">
                 <p>
                   {studySets.length === 0
-                    ? 'No decks yet. Add notes or open a lesson.'
-                    : 'No matching decks.'}
+                    ? 'No study sets yet. Upload notes or open a DepEd lesson.'
+                    : 'No matching study sets.'}
                 </p>
-                {studySets.length === 0 && (
-                  <Link
-                    to="/lessons"
-                    className="inline-block font-semibold text-[#007AFF] dark:text-sky-400 hover:underline"
-                  >
-                    Browse {ALL_LESSONS.length} Lessons
-                  </Link>
-                )}
               </div>
             ) : (
               filteredSets.map((set) => {
-                const isSelected = activeDeckId === set.id;
+                const isSelected = activeSetId === set.id;
                 return (
                   <button
                     key={set.id}
                     type="button"
-                    onClick={() => navigate(`/study?setId=${encodeURIComponent(set.id)}`)}
+                    onClick={() =>
+                      navigate(`/study?tab=flashcards&setId=${encodeURIComponent(set.id)}`)
+                    }
                     title={`${set.title} (${set.course})`}
                     className={`w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-[12px] text-xs font-medium transition-colors cursor-pointer ${
                       isSelected
@@ -345,7 +351,7 @@ export const AppShell: React.FC = () => {
                     }`}
                   >
                     <span
-                      className={`h-2.5 w-2.5 rounded-[4px] shrink-0 ${COURSE_SWATCH[set.course] || 'bg-[#007AFF]'}`}
+                      className={`h-2 w-2 rounded-full shrink-0 ${COURSE_SWATCH[set.course] || 'bg-[#007AFF]'}`}
                       aria-hidden="true"
                     />
                     <span className="truncate">{set.title}</span>
@@ -354,6 +360,25 @@ export const AppShell: React.FC = () => {
               })
             )}
           </div>
+
+          {/* Quiet Curriculum Progress Footer */}
+          <Link
+            to="/lessons"
+            className="mb-3 px-3 py-2.5 rounded-[18px] bg-white/55 dark:bg-white/6 border border-white/75 dark:border-white/10 hover:bg-white/80 dark:hover:bg-white/10 transition-colors space-y-1.5 shrink-0 block"
+          >
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">Curriculum</span>
+              <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                {completedCount}/{ALL_LESSONS.length} · {completedPct}%
+              </span>
+            </div>
+            <div className="liquid-progress-track h-1.5 w-full overflow-hidden">
+              <div
+                className="liquid-progress-fill h-full transition-all duration-300"
+                style={{ width: `${completedPct}%` }}
+              />
+            </div>
+          </Link>
         </div>
       </aside>
 
@@ -384,19 +409,6 @@ export const AppShell: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setFormulasOpen(true)}
-              aria-label="Quick Formulas"
-              title="Quick Formulas"
-              className={`h-8 w-8 min-[380px]:h-9 min-[380px]:w-9 inline-flex items-center justify-center rounded-full border transition-all cursor-pointer shrink-0 ${
-                formulasOpen
-                  ? 'liquid-lens-active'
-                  : 'bg-white/60 dark:bg-white/10 border-white/70 dark:border-white/15 text-slate-700 dark:text-slate-200'
-              }`}
-            >
-              <Sigma className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
               onClick={handleOpenNotificationsTab}
               aria-label={`Notifications (${unreadCount} unread)`}
               className={`relative h-8 w-8 min-[380px]:h-9 min-[380px]:w-9 inline-flex items-center justify-center rounded-full border transition-all cursor-pointer shrink-0 ${
@@ -413,6 +425,15 @@ export const AppShell: React.FC = () => {
               ) : remindersEnabled ? (
                 <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#007AFF] dark:bg-sky-400" />
               ) : null}
+            </button>
+            <button
+              type="button"
+              data-sound="toggle"
+              onClick={handleToggleTheme}
+              aria-label={darkMode ? 'Switch to light glass' : 'Switch to dark glass'}
+              className="h-8 w-8 min-[380px]:h-9 min-[380px]:w-9 inline-flex items-center justify-center rounded-full bg-white/60 dark:bg-white/10 border border-white/70 dark:border-white/15 text-slate-700 dark:text-slate-200 transition-transform active:scale-90 cursor-pointer shrink-0"
+            >
+              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
             <Link
               to="/profile"
@@ -431,38 +452,23 @@ export const AppShell: React.FC = () => {
       </div>
 
       {/* Right Workspace Column */}
-      <div className="relative z-10 flex-1 lg:pl-72 flex flex-col min-w-0">
-        {/* Desktop Ultra-Clean Top Utility Icons */}
-        <div className="hidden lg:flex lg:flex-col fixed top-0 right-0 left-72 z-30 pointer-events-none">
-          <OfflineBanner className="pointer-events-auto" />
-          <header className="flex items-center justify-end gap-2 px-8 pt-4 pb-2 pointer-events-none">
-            <button
-              type="button"
-              onClick={toggleCalculator}
-              aria-label="Open Scientific Calculator"
-              title="Scientific Calculator"
-              className={`pointer-events-auto h-10 w-10 rounded-full inline-flex items-center justify-center hover:-translate-y-0.5 transition-all cursor-pointer ${
-                calculatorOpen
-                  ? 'liquid-lens-active'
-                  : 'liquid-glass text-slate-700 dark:text-slate-100'
-              }`}
+      <div className="relative z-10 flex-1 lg:pl-76 flex flex-col min-w-0">
+        {/* Desktop Quiet Utility Strip (sticky in flow so it never overlaps PageHeader) */}
+        <div className="hidden lg:flex lg:flex-col sticky top-0 z-20 backdrop-blur-md bg-[#F2F2F7]/75 dark:bg-[#050B16]/75">
+          <OfflineBanner />
+          <header className="flex items-center justify-end gap-2.5 px-8 pt-4 pb-2.5">
+            <Link
+              to="/study?tab=schedule"
+              title="Streak, due cards, and XP"
+              className="liquid-glass h-10 px-4 rounded-full inline-flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 transition-all tabular-nums"
             >
-              <Calculator className="h-4 w-4" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setFormulasOpen(true)}
-              aria-label="Open Quick Formulas"
-              title="Quick Formulas"
-              className={`pointer-events-auto h-10 w-10 rounded-full inline-flex items-center justify-center hover:-translate-y-0.5 transition-all cursor-pointer ${
-                formulasOpen
-                  ? 'liquid-lens-active'
-                  : 'liquid-glass text-slate-700 dark:text-slate-100'
-              }`}
-            >
-              <Sigma className="h-4 w-4" aria-hidden="true" />
-            </button>
+              <Flame className="h-3.5 w-3.5 text-amber-500 shrink-0" aria-hidden="true" />
+              <span>{streakDays}d</span>
+              <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+              <span className="text-[#007AFF] dark:text-sky-400 font-bold">{dueTodayCount} due</span>
+              <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+              <span>{(profile?.xp ?? 0).toLocaleString()} XP</span>
+            </Link>
 
             <button
               type="button"
@@ -473,7 +479,7 @@ export const AppShell: React.FC = () => {
                   ? `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`
                   : 'Notifications & reminders'
               }
-              className={`pointer-events-auto relative h-10 w-10 rounded-full inline-flex items-center justify-center hover:-translate-y-0.5 transition-all cursor-pointer ${
+              className={`relative h-10 w-10 rounded-full inline-flex items-center justify-center hover:-translate-y-0.5 transition-all cursor-pointer ${
                 isNotificationsPage
                   ? 'liquid-lens-active'
                   : 'liquid-glass text-slate-700 dark:text-slate-100'
@@ -489,8 +495,8 @@ export const AppShell: React.FC = () => {
               ) : null}
             </button>
 
-            {/* Account Avatar Dropdown */}
-            <div className="relative pointer-events-auto" ref={menuContainerRef}>
+            {/* User Avatar & Consolidated Account Dropdown */}
+            <div className="relative" ref={menuContainerRef}>
               <button
                 type="button"
                 onClick={() => {
@@ -500,7 +506,7 @@ export const AppShell: React.FC = () => {
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
                 aria-label="Account menu"
-                className="liquid-glass h-10 pl-1.5 pr-2.5 rounded-full inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition-all cursor-pointer"
+                className="liquid-glass h-10 pl-1.5 pr-3 rounded-full inline-flex items-center gap-2 hover:-translate-y-0.5 transition-all cursor-pointer max-w-[190px]"
               >
                 <UserAvatar
                   name={displayName}
@@ -508,6 +514,9 @@ export const AppShell: React.FC = () => {
                   size="xs"
                   className="ring-1 ring-slate-900/10 dark:ring-white/25"
                 />
+                <span className="hidden xl:inline text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  {displayName}
+                </span>
                 <ChevronDown className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300 shrink-0" aria-hidden="true" />
               </button>
 
@@ -594,29 +603,16 @@ export const AppShell: React.FC = () => {
           </header>
         </div>
 
-        {/* Main Center Canvas + Optional Right Studio Rail */}
+        {/* Main Content Viewport */}
         <main
           className={`flex-1 min-w-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-12 ${
             isOnline
-              ? 'pt-[calc(3.75rem+env(safe-area-inset-top))] sm:pt-[calc(4.15rem+env(safe-area-inset-top))] lg:pt-[4.25rem]'
-              : 'pt-[calc(7.5rem+env(safe-area-inset-top))] sm:pt-[calc(7rem+env(safe-area-inset-top))] lg:pt-[7.25rem]'
+              ? 'pt-[calc(4.35rem+env(safe-area-inset-top))] sm:pt-[calc(4.5rem+env(safe-area-inset-top))] lg:pt-1'
+              : 'pt-[calc(7.75rem+env(safe-area-inset-top))] sm:pt-[calc(7.5rem+env(safe-area-inset-top))] lg:pt-2'
           }`}
         >
-          <div
-            className={`w-full mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-5 ${
-              showRightRail ? 'max-w-[1140px]' : 'max-w-5xl'
-            }`}
-          >
-            {showRightRail ? (
-              <div className="flex items-start gap-7">
-                <div className="flex-1 min-w-0">
-                  <Outlet />
-                </div>
-                <RightStudioRail />
-              </div>
-            ) : (
-              <Outlet />
-            )}
+          <div className="w-full max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 py-3 sm:py-4">
+            <Outlet />
           </div>
         </main>
       </div>
@@ -627,7 +623,7 @@ export const AppShell: React.FC = () => {
         className="lg:hidden fixed bottom-[max(0.625rem,env(safe-area-inset-bottom))] inset-x-3 sm:inset-x-6 mx-auto max-w-lg z-30 liquid-dock rounded-full"
       >
         <div className="grid grid-cols-5 h-[56px] sm:h-[60px] p-1.5 gap-1">
-          {MOBILE_NAV.map((item) => {
+          {PRIMARY_NAV.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink

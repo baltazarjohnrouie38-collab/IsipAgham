@@ -14,7 +14,10 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { SEED_PHYSICS_MATERIALS } from '../../data/seedMaterials';
+import {
+  SAMPLE_REVIEWER_STUDY_SETS,
+  SEED_PHYSICS_MATERIALS,
+} from '../../data/seedMaterials';
 import { extractDocumentApi, generateStudySetApi } from '../../lib/api';
 import { createMaterialImagePreview, isImageFile } from '../../lib/imagePreview';
 import {
@@ -22,16 +25,23 @@ import {
   saveStudyMaterial,
   saveStudySet,
 } from '../../lib/studyService';
-import type { MaterialSourceType, PhysicsCourse, StudyMaterial } from '../../types';
+import type {
+  MaterialSourceType,
+  PhysicsCourse,
+  StudyMaterial,
+  StudySet,
+} from '../../types';
 import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { EquationKeyboard } from '../ui/EquationKeyboard';
-import { Input, Select, Textarea } from '../ui/Input';
-import { MathText } from '../ui/MathText';
+import { CourseDropdown, type CourseDropdownOption } from '../ui/CourseDropdown';
+import { Input, Textarea } from '../ui/Input';
+import { ReviewerSheet } from './ReviewerSheet';
 
 interface MaterialsTabProps {
   materials: StudyMaterial[];
+  studySets?: StudySet[];
   onGeneratedSet: (setId: string, targetTab?: 'flashcards' | 'quiz' | 'reviewer') => void;
 }
 
@@ -48,6 +58,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export const MaterialsTab: React.FC<MaterialsTabProps> = ({
   materials,
+  studySets = [],
   onGeneratedSet,
 }) => {
   const { user, profile, toggleChecklistItem } = useAuth();
@@ -349,23 +360,45 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
     try {
       const existingTitles = new Set(materials.map((m) => m.title));
       let added = 0;
+      let firstMaterialId = '';
       for (const seed of SEED_PHYSICS_MATERIALS) {
         if (!existingTitles.has(seed.title)) {
-          await saveStudyMaterial({
+          const matId = await saveStudyMaterial({
             userId: user.uid,
             title: seed.title,
             course: seed.course,
             sourceType: 'seed',
             extractedText: seed.extractedText,
           });
+          if (!firstMaterialId) firstMaterialId = matId;
           added += 1;
         }
       }
-      if (added > 0) {
+
+      const existingSetTitles = new Set(studySets.map((s) => s.title));
+      let addedSets = 0;
+      for (const sampleSet of SAMPLE_REVIEWER_STUDY_SETS) {
+        if (!existingSetTitles.has(sampleSet.title)) {
+          await saveStudySet({
+            userId: user.uid,
+            materialId: firstMaterialId || 'seed_physics_2_reviewer',
+            title: sampleSet.title,
+            course: sampleSet.course,
+            reviewerSummary: sampleSet.reviewerSummary,
+            flashcards: sampleSet.flashcards,
+            quizQuestions: sampleSet.quizQuestions,
+          });
+          addedSets += 1;
+        }
+      }
+
+      if (added > 0 || addedSets > 0) {
         void toggleChecklistItem('upload_material', true).catch(() => undefined);
-        setStatusMsg(`Added ${added} sample DepEd Physics materials (Physics 1, 2, and 3).`);
+        setStatusMsg(
+          `Loaded ${added} PDF-style Sample Physics Reviewers (Physics 1, 2 & 3) and ${addedSets} ready-to-study reviewer set.`
+        );
       } else {
-        setStatusMsg('Sample Physics materials are already in your library.');
+        setStatusMsg('Sample Physics reviewers are already in your library.');
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not add sample materials.');
@@ -462,7 +495,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
       {/* Upload / Paste Card */}
       <Card className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0 flex-1">
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
               Add Study Material
             </h2>
@@ -473,14 +506,14 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
           <Button
             variant="outline"
             size="sm"
-            className="w-full sm:w-auto"
+            className="w-full sm:w-auto shrink-0"
             icon={<BookMarked className="h-4 w-4" />}
             loading={seeding}
             onClick={() => {
               void handleLoadSeeds();
             }}
           >
-            Load Sample Physics Notes
+            Load Sample Physics Reviewers
           </Button>
         </div>
 
@@ -521,15 +554,31 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                 required
               />
             </div>
-            <Select
+            <CourseDropdown
+              variant="field"
               label="Course"
               value={course}
-              onChange={(e) => setCourse(e.target.value as PhysicsCourse)}
-            >
-              <option value="Physics 1">Physics 1</option>
-              <option value="Physics 2">Physics 2</option>
-              <option value="Physics 3">Physics 3</option>
-            </Select>
+              onChange={(val) => setCourse(val)}
+              options={
+                [
+                  {
+                    value: 'Physics 1',
+                    label: 'Physics 1',
+                    subtitle: 'Kinematics, Dynamics & SHM',
+                  },
+                  {
+                    value: 'Physics 2',
+                    label: 'Physics 2',
+                    subtitle: 'Gravity, Fluids & Thermodynamics',
+                  },
+                  {
+                    value: 'Physics 3',
+                    label: 'Physics 3',
+                    subtitle: 'Electricity & Electromagnetism',
+                  },
+                ] as CourseDropdownOption<PhysicsCourse>[]
+              }
+            />
           </div>
 
           {inputMode === 'file' ? (
@@ -756,28 +805,66 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
 
           <div className="flex flex-wrap items-end gap-3 min-w-0 w-full md:w-auto">
             <div className="w-full sm:w-72">
-              <Select
+              <CourseDropdown
+                variant="field"
+                icon={<Sparkles className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
                 label="What to generate"
+                align="right"
                 value={generateFocus}
-                onChange={(e) => setGenerateFocus(e.target.value as GenerateFocus)}
-              >
-                <option value="all">All (Full Reviewer, 20 Cards &amp; 20 Quiz Items)</option>
-                <option value="full_reviewer">Full Detailed Reviewer (Complete Guide)</option>
-                <option value="full_flashcards">Full Flashcards (35 cards)</option>
-                <option value="full_quiz">Full Quiz (30 mixed questions)</option>
-                <option value="flashcards">Flashcards Focus (25 cards)</option>
-                <option value="reviewer">Detailed Reviewer Focus</option>
-                <option value="quiz">Mixed Quiz Focus (25 questions)</option>
-              </Select>
+                onChange={(val) => setGenerateFocus(val)}
+                options={
+                  [
+                    {
+                      value: 'all',
+                      label: 'Complete Study Set',
+                      subtitle: 'Full Reviewer, 20 Flashcards & 20 Quiz Items',
+                    },
+                    {
+                      value: 'full_reviewer',
+                      label: 'Full Detailed Reviewer',
+                      subtitle: 'Complete PDF-style study guide',
+                    },
+                    {
+                      value: 'full_flashcards',
+                      label: 'Full Flashcards',
+                      count: 35,
+                      subtitle: '35-card active-recall deck',
+                    },
+                    {
+                      value: 'full_quiz',
+                      label: 'Full Mixed Quiz',
+                      count: 30,
+                      subtitle: '30 MCQ, True/False & Short Answer items',
+                    },
+                    {
+                      value: 'flashcards',
+                      label: 'Flashcards Focus',
+                      count: 25,
+                      subtitle: '25 targeted concept & formula cards',
+                    },
+                    {
+                      value: 'reviewer',
+                      label: 'Detailed Reviewer Focus',
+                      subtitle: 'Structured summary & key equations',
+                    },
+                    {
+                      value: 'quiz',
+                      label: 'Mixed Quiz Focus',
+                      count: 25,
+                      subtitle: '25 practice test questions',
+                    },
+                  ] as CourseDropdownOption<GenerateFocus>[]
+                }
+              />
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-neutral-800 max-w-full overflow-x-auto no-scrollbar">
+            <div className="grid grid-cols-4 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-neutral-800 w-full sm:w-auto">
               {(['All', 'Physics 1', 'Physics 2', 'Physics 3'] as const).map((filter) => (
                 <button
                   key={filter}
                   type="button"
                   onClick={() => setCourseFilter(filter)}
-                  className={`px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-2 sm:px-3 min-h-[38px] rounded-lg text-[11px] sm:text-xs font-semibold transition-colors text-center leading-tight cursor-pointer ${
                     courseFilter === filter
                       ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
                       : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
@@ -796,7 +883,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
               No Study Materials yet
             </p>
             <p className="text-sm text-slate-600 dark:text-neutral-400 max-w-md mx-auto">
-              Upload a photo of your notes, PDF, PPTX, DOCX, paste text above, or click Load Sample Physics Notes to start right away.
+              Upload a photo of your notes, PDF, PPTX, DOCX, paste text above, or click Load Sample Physics Reviewers to preview PDF-style handouts right away.
             </p>
           </Card>
         ) : (
@@ -816,8 +903,8 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
 
               return (
                 <Card key={mat.id} className="space-y-3">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                       {mat.previewImageUrl && (
                         <button
                           type="button"
@@ -832,11 +919,11 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                           />
                         </button>
                       )}
-                      <div className="space-y-1 min-w-0">
-                        <h3 className="text-base font-bold text-slate-900 dark:text-neutral-100 truncate">
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <h3 className="text-base font-bold text-slate-900 dark:text-neutral-100 line-clamp-2 break-words">
                           {mat.title}
                         </h3>
-                        <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
+                        <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums break-words">
                           {mat.course} · {mat.sourceType.toUpperCase()}
                           {mat.previewImageUrl
                             ? ' · Image Saved'
@@ -845,7 +932,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 w-full lg:w-auto">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -962,8 +1049,12 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                       )}
 
                       {(!mat.previewImageUrl || showOcrText) && (
-                        <div className="text-sm text-slate-700 dark:text-neutral-300 bg-[#FAF9F6] dark:bg-neutral-950 border border-stone-200 dark:border-neutral-800 rounded-xl p-4 max-h-64 overflow-y-auto leading-relaxed">
-                          <MathText text={mat.extractedText} />
+                        <div className="max-h-[540px] overflow-y-auto rounded-2xl">
+                          <ReviewerSheet
+                            title={mat.title}
+                            course={mat.course}
+                            content={mat.extractedText}
+                          />
                         </div>
                       )}
                     </div>

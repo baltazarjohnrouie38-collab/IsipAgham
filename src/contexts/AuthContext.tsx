@@ -526,7 +526,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             Array.isArray(p.flashcards)
           ) {
             await updateDoc(doc(db, 'studySets', p.setId), {
-              flashcards: p.flashcards.slice(0, 30),
+              flashcards: p.flashcards.slice(0, 50),
               updatedAt: serverTimestamp(),
             });
             syncedIds.push(mut.id);

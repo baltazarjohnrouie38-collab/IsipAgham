@@ -24,7 +24,8 @@ import {
 import type { PhysicsCourse } from '../types';
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { Button } from '../components/ui/Button';
-import { Input, Select } from '../components/ui/Input';
+import { Input } from '../components/ui/Input';
+import { CourseDropdown, type CourseDropdownOption } from '../components/ui/CourseDropdown';
 import { OfflineBanner } from '../components/ui/OfflineBanner';
 import { PWAInstallButton } from '../components/ui/PWAInstallButton';
 
@@ -515,15 +516,31 @@ export const AuthPage: React.FC = () => {
                       )}
                     </div>
 
-                    <Select
+                    <CourseDropdown
+                      variant="field"
                       label="Your Physics Course"
                       value={course}
-                      onChange={(e) => setCourse(e.target.value as PhysicsCourse)}
-                    >
-                      <option value="Physics 1">Physics 1 (Kinematics &amp; Dynamics)</option>
-                      <option value="Physics 2">Physics 2 (Gravity, Fluids &amp; Thermodynamics)</option>
-                      <option value="Physics 3">Physics 3 (Electricity, Magnetism &amp; Optics)</option>
-                    </Select>
+                      onChange={(val) => setCourse(val)}
+                      options={
+                        [
+                          {
+                            value: 'Physics 1',
+                            label: 'Physics 1',
+                            subtitle: 'Kinematics, Dynamics & Rotational Motion',
+                          },
+                          {
+                            value: 'Physics 2',
+                            label: 'Physics 2',
+                            subtitle: 'Gravity, Fluids & Thermodynamics',
+                          },
+                          {
+                            value: 'Physics 3',
+                            label: 'Physics 3',
+                            subtitle: 'Electricity, Magnetism & Optics',
+                          },
+                        ] as CourseDropdownOption<PhysicsCourse>[]
+                      }
+                    />
                   </>
                 )}
 

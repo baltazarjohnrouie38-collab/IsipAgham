@@ -29,21 +29,29 @@ function pickRandomItems<T>(arr: T[], count: number): T[] {
 }
 
 const COURSE_OPTIONS: CourseDropdownOption<'all' | PhysicsCourse>[] = [
-  { value: 'all', label: 'All Courses', count: ALL_LESSONS.length },
+  {
+    value: 'all',
+    label: 'All Courses',
+    count: ALL_LESSONS.length,
+    subtitle: 'Physics 1, 2, and 3 3D challenges',
+  },
   {
     value: 'Physics 1',
     label: 'Physics 1',
     count: ALL_LESSONS.filter((l) => l.course === 'Physics 1').length,
+    subtitle: 'Kinematics, Dynamics & SHM',
   },
   {
     value: 'Physics 2',
     label: 'Physics 2',
     count: ALL_LESSONS.filter((l) => l.course === 'Physics 2').length,
+    subtitle: 'Gravity, Fluids & Thermodynamics',
   },
   {
     value: 'Physics 3',
     label: 'Physics 3',
     count: ALL_LESSONS.filter((l) => l.course === 'Physics 3').length,
+    subtitle: 'Electricity & Electromagnetism',
   },
 ];
 

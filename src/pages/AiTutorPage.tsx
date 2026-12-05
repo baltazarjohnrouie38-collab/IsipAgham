@@ -39,7 +39,7 @@ import type { AiChatSession, AiMessage, PhysicsCourse, StudyMaterial } from '../
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { Select } from '../components/ui/Input';
+import { CourseDropdown, type CourseDropdownOption } from '../components/ui/CourseDropdown';
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { EquationKeyboard } from '../components/ui/EquationKeyboard';
 import { MathText } from '../components/ui/MathText';
@@ -573,16 +573,17 @@ export const AiTutorPage: React.FC = () => {
   const renderHistoryList = () => (
     <div className="flex flex-col h-full min-h-0">
       <div className="p-3.5 border-b border-slate-200/70 dark:border-white/10 space-y-2.5 shrink-0">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <History className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />
-            <h2 className="font-display text-sm font-bold text-slate-950 dark:text-white">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <History className="h-4 w-4 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
+            <h2 className="font-display text-sm font-bold text-slate-950 dark:text-white whitespace-nowrap">
               Chat History ({threadList.length})
             </h2>
           </div>
           <Button
             size="sm"
             variant="primary"
+            className="shrink-0"
             icon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={handleStartNewChat}
           >
@@ -880,12 +881,12 @@ export const AiTutorPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <Card
           padding="none"
-          className="hidden lg:flex lg:col-span-4 flex-col h-[640px] overflow-hidden"
+          className="hidden lg:flex lg:col-span-5 xl:col-span-4 flex-col h-[640px] overflow-hidden"
         >
           {renderHistoryList()}
         </Card>
 
-        <Card padding="none" className="lg:col-span-8 overflow-hidden flex flex-col">
+        <Card padding="none" className="lg:col-span-7 xl:col-span-8 overflow-hidden flex flex-col">
           {/* Streamlined Workspace Header + Compact Settings Drawer */}
           <div className="px-3.5 sm:px-4 py-3 border-b border-slate-200/70 dark:border-white/10 space-y-3 bg-white/45 dark:bg-white/4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -956,51 +957,59 @@ export const AiTutorPage: React.FC = () => {
             {controlsExpanded && (
               <div className="pt-2 border-t border-slate-200/60 dark:border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="sm:col-span-2">
-                  <Select
+                  <CourseDropdown
+                    variant="field"
+                    icon={<BookOpen className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
                     label="Lesson or Material Context"
                     value={selectedContextKey}
-                    onChange={(e) => setSelectedContextKey(e.target.value)}
-                  >
-                    <option value="">General Grade 12 Physics 1–3 (All topics)</option>
-                    {materials.length > 0 && (
-                      <optgroup label="Your Uploaded Study Materials">
-                        {materials.map((mat) => (
-                          <option key={mat.id} value={`mat:${mat.id}`}>
-                            [{mat.course}] {mat.title}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    <optgroup label="Built-in Curriculum Lessons (Physics 1–3)">
-                      {ALL_LESSONS.map((l) => (
-                        <option key={l.id} value={`lesson:${l.id}`}>
-                          [{l.course}] {l.code} {l.title}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </Select>
+                    onChange={(val) => setSelectedContextKey(val)}
+                    options={[
+                      {
+                        value: '',
+                        label: 'General Grade 12 Physics 1–3',
+                        subtitle: 'All mechanics, fluids, thermo & electromagnetism topics',
+                        group: 'General Mode',
+                      },
+                      ...materials.map(
+                        (mat): CourseDropdownOption => ({
+                          value: `mat:${mat.id}`,
+                          label: mat.title,
+                          badge: mat.course,
+                          subtitle: `Uploaded ${mat.sourceType.toUpperCase()} study material`,
+                          group: 'Your Uploaded Study Materials',
+                        })
+                      ),
+                      ...ALL_LESSONS.map(
+                        (l): CourseDropdownOption => ({
+                          value: `lesson:${l.id}`,
+                          label: l.title,
+                          badge: l.course,
+                          subtitle: l.code,
+                          group: 'Built-in Curriculum Lessons (Physics 1–3)',
+                        })
+                      ),
+                    ]}
+                  />
                 </div>
 
                 {ttsSupported && (
                   <div className="flex flex-col justify-end">
-                    <label
-                      htmlFor="ai-tutor-voice-select"
-                      className="text-xs font-semibold text-slate-600 dark:text-neutral-300 mb-1"
-                    >
-                      Tutor Reading Voice
-                    </label>
-                    <select
+                    <CourseDropdown
                       id="ai-tutor-voice-select"
+                      variant="field"
+                      icon={<Volume2 className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
+                      label="Tutor Reading Voice"
+                      align="right"
                       value={voice}
-                      onChange={(e) => setVoice(e.target.value as NaturalVoiceName)}
-                      className="min-h-[42px] w-full rounded-xl border border-stone-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-3 text-xs sm:text-sm font-semibold text-slate-700 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                    >
-                      {NATURAL_VOICE_OPTIONS.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setVoice(val)}
+                      options={NATURAL_VOICE_OPTIONS.map(
+                        (v): CourseDropdownOption<NaturalVoiceName> => ({
+                          value: v.id,
+                          label: v.label,
+                          subtitle: v.description,
+                        })
+                      )}
+                    />
                   </div>
                 )}
               </div>

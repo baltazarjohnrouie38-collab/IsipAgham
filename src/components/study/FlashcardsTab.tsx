@@ -3,12 +3,14 @@ import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   BookMarked,
+  CalendarClock,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
   FileText,
   FileUp,
+  Gauge,
   Image as ImageIcon,
   Layers,
   Pencil,
@@ -59,8 +61,11 @@ import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { EquationKeyboard } from '../ui/EquationKeyboard';
-import { Input, Select, Textarea } from '../ui/Input';
+import { CourseDropdown, type CourseDropdownOption } from '../ui/CourseDropdown';
+import { Input, Textarea } from '../ui/Input';
 import { MathText } from '../ui/MathText';
+import { ReviewerSheet } from './ReviewerSheet';
+import { Sm2ScheduleSummary } from './Sm2ScheduleSummary';
 
 interface FlashcardsTabProps {
   studySets: StudySet[];
@@ -198,32 +203,63 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
   } = useSpeech();
   const [searchParams] = useSearchParams();
 
-  const [viewMode, setViewMode] = useState<'flashcards' | 'reviewer' | 'sets'>(() => {
+  const [viewMode, setViewMode] = useState<'flashcards' | 'schedule' | 'reviewer' | 'sets'>(() => {
     const viewParam = searchParams.get('view');
     if (viewParam === 'sets') return 'sets';
     if (viewParam === 'reviewer') return 'reviewer';
+    if (viewParam === 'schedule') return 'schedule';
     return 'flashcards';
   });
   const [reviewAllDueMode, setReviewAllDueMode] = useState(false);
   const [smartPrioritySort, setSmartPrioritySort] = useState(true);
   const [expandingReviewer, setExpandingReviewer] = useState(false);
   const [copiedReviewer, setCopiedReviewer] = useState(false);
+  const pendingJumpKeyRef = useRef<string | null>(null);
+
+  const [sessionQueueKeys, setSessionQueueKeys] = useState<string[]>([]);
+  const [cardIndex, setCardIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [dueOnlyInSet, setDueOnlyInSet] = useState(false);
+  const lastHandledCardJumpRef = useRef<string | null>(null);
 
   useEffect(() => {
     const viewParam = searchParams.get('view');
+    const cardIdParam = searchParams.get('cardId');
+    const setIdParam = searchParams.get('setId');
+
+    if (cardIdParam && (setIdParam || selectedSetId)) {
+      const targetSetId = setIdParam || selectedSetId!;
+      const targetKey = makeCardKey(targetSetId, cardIdParam);
+      if (lastHandledCardJumpRef.current !== targetKey) {
+        lastHandledCardJumpRef.current = targetKey;
+        setReviewAllDueMode(false);
+        setDueOnlyInSet(false);
+        setViewMode('flashcards');
+        const idx = sessionQueueKeys.indexOf(targetKey);
+        if (idx >= 0) {
+          setCardIndex(idx);
+          setFlipped(false);
+        } else {
+          pendingJumpKeyRef.current = targetKey;
+        }
+      }
+      return;
+    }
+
+    lastHandledCardJumpRef.current = null;
     if (viewParam === 'sets') {
       setReviewAllDueMode(false);
       setViewMode('sets');
     } else if (viewParam === 'reviewer') {
       setReviewAllDueMode(false);
       setViewMode('reviewer');
+    } else if (viewParam === 'schedule') {
+      setReviewAllDueMode(false);
+      setViewMode('schedule');
+    } else if (viewParam === 'flashcards') {
+      setViewMode('flashcards');
     }
-  }, [searchParams]);
-
-  const [sessionQueueKeys, setSessionQueueKeys] = useState<string[]>([]);
-  const [cardIndex, setCardIndex] = useState(0);
-  const [flipped, setFlipped] = useState(false);
-  const [dueOnlyInSet, setDueOnlyInSet] = useState(false);
+  }, [searchParams, selectedSetId, sessionQueueKeys]);
   const [showAllSets, setShowAllSets] = useState(false);
   const [savingCard, setSavingCard] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -518,8 +554,15 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
   useEffect(() => {
     if (lastSignatureRef.current !== queueSignature) {
       lastSignatureRef.current = queueSignature;
-      setSessionQueueKeys(candidatePoolRef.current.map((c) => c.key));
-      setCardIndex(0);
+      const keys = candidatePoolRef.current.map((c) => c.key);
+      setSessionQueueKeys(keys);
+      if (pendingJumpKeyRef.current) {
+        const jumpIdx = keys.indexOf(pendingJumpKeyRef.current);
+        setCardIndex(jumpIdx >= 0 ? jumpIdx : 0);
+        pendingJumpKeyRef.current = null;
+      } else {
+        setCardIndex(0);
+      }
       setFlipped(false);
       setFeedback(null);
       setErrorMsg(null);
@@ -568,18 +611,22 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
           </div>
         </div>
 
-        <div className="w-full sm:w-56 shrink-0">
-          <Select
+        <div className="w-full sm:w-64 shrink-0">
+          <CourseDropdown
+            variant="field"
+            icon={<Layers className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
             label="Deck Size"
+            align="right"
             value={String(cardCount)}
-            onChange={(e) => setCardCount(Number(e.target.value) as CardCountOption)}
-          >
-            <option value="20">20 Cards (Standard)</option>
-            <option value="30">30 Cards (Expanded)</option>
-            <option value="35">35 Cards (Full Set)</option>
-            <option value="40">40 Cards (Comprehensive)</option>
-            <option value="50">50 Cards (Complete Mastery)</option>
-          </Select>
+            onChange={(val) => setCardCount(Number(val) as CardCountOption)}
+            options={[
+              { value: '20', label: '20 Cards', subtitle: 'Standard quick active-recall set' },
+              { value: '30', label: '30 Cards', subtitle: 'Expanded concept coverage' },
+              { value: '35', label: '35 Cards', subtitle: 'Full balanced document deck' },
+              { value: '40', label: '40 Cards', subtitle: 'Comprehensive exam review' },
+              { value: '50', label: '50 Cards', subtitle: 'Complete mastery deep dive' },
+            ]}
+          />
         </div>
       </div>
 
@@ -587,7 +634,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
         <button
           type="button"
           onClick={() => setSourceMode('saved')}
-          className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+          className={`min-h-[40px] px-1.5 rounded-lg text-[11px] sm:text-sm font-semibold transition-colors leading-tight cursor-pointer ${
             sourceMode === 'saved'
               ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
               : 'text-slate-600 dark:text-neutral-400'
@@ -598,18 +645,18 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
         <button
           type="button"
           onClick={() => setSourceMode('file')}
-          className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+          className={`min-h-[40px] px-1.5 rounded-lg text-[11px] sm:text-sm font-semibold transition-colors leading-tight cursor-pointer ${
             sourceMode === 'file'
               ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
               : 'text-slate-600 dark:text-neutral-400'
           }`}
         >
-          Upload Image / Doc
+          Upload File
         </button>
         <button
           type="button"
           onClick={() => setSourceMode('text')}
-          className={`min-h-[40px] rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+          className={`min-h-[40px] px-1.5 rounded-lg text-[11px] sm:text-sm font-semibold transition-colors leading-tight cursor-pointer ${
             sourceMode === 'text'
               ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
               : 'text-slate-600 dark:text-neutral-400'
@@ -642,17 +689,19 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
               </Button>
             </div>
           ) : (
-            <Select
+            <CourseDropdown
+              variant="field"
+              icon={<FileText className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
               label="Choose Uploaded Image / PDF / Document / Notes"
               value={selectedMaterialId}
-              onChange={(e) => setSelectedMaterialId(e.target.value)}
-            >
-              {materials.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.title} ({m.sourceType.toUpperCase()} · {m.course})
-                </option>
-              ))}
-            </Select>
+              onChange={(val) => setSelectedMaterialId(val)}
+              options={materials.map((m) => ({
+                value: m.id,
+                label: m.title,
+                badge: m.sourceType.toUpperCase(),
+                subtitle: `${m.course} · Saved study material`,
+              }))}
+            />
           )
         ) : (
           <>
@@ -667,15 +716,31 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                   required
                 />
               </div>
-              <Select
+              <CourseDropdown
+                variant="field"
                 label="Course Tag"
                 value={uploadCourse}
-                onChange={(e) => setUploadCourse(e.target.value as PhysicsCourse)}
-              >
-                <option value="Physics 1">Physics 1</option>
-                <option value="Physics 2">Physics 2</option>
-                <option value="Physics 3">Physics 3</option>
-              </Select>
+                onChange={(val) => setUploadCourse(val)}
+                options={
+                  [
+                    {
+                      value: 'Physics 1',
+                      label: 'Physics 1',
+                      subtitle: 'Kinematics, Dynamics & SHM',
+                    },
+                    {
+                      value: 'Physics 2',
+                      label: 'Physics 2',
+                      subtitle: 'Gravity, Fluids & Thermodynamics',
+                    },
+                    {
+                      value: 'Physics 3',
+                      label: 'Physics 3',
+                      subtitle: 'Electricity & Electromagnetism',
+                    },
+                  ] as CourseDropdownOption<PhysicsCourse>[]
+                }
+              />
             </div>
 
             {sourceMode === 'file' ? (
@@ -1121,24 +1186,35 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
       </Card>
 
       {/* Study Set Selector, Rename & Sub-mode Tabs */}
-      <Card className="space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="flex-1 min-w-0 max-w-md space-y-2">
+      <Card className="space-y-3.5">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+          <div className="flex-1 min-w-0 md:max-w-md space-y-2">
             {!renamingSet ? (
               <div className="flex flex-col sm:flex-row sm:items-end gap-2">
                 <div className="flex-1 min-w-0">
-                  <Select
+                  <CourseDropdown
+                    variant="field"
+                    icon={<Layers className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
                     label="Active Study Set"
                     value={activeSet.id}
                     disabled={reviewAllDueMode}
-                    onChange={(e) => onSelectSet(e.target.value)}
-                  >
-                    {studySets.map((set) => (
-                      <option key={set.id} value={set.id}>
-                        {set.title} ({set.course})
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(val) => onSelectSet(val)}
+                    options={studySets.map((set) => {
+                      const dueCount = set.flashcards.filter(
+                        (c) => new Date(c.nextReviewAt) <= new Date()
+                      ).length;
+                      return {
+                        value: set.id,
+                        label: set.title,
+                        count: set.flashcards.length,
+                        badge: set.course,
+                        subtitle:
+                          dueCount > 0
+                            ? `${dueCount} card${dueCount === 1 ? '' : 's'} due today`
+                            : 'All cards scheduled ahead',
+                      };
+                    })}
+                  />
                 </div>
                 {!reviewAllDueMode && (
                   <Button
@@ -1182,52 +1258,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <div className="flex gap-1 p-1 rounded-xl bg-stone-100 dark:bg-neutral-800 max-w-full overflow-x-auto no-scrollbar">
-              <button
-                type="button"
-                data-sound="tab"
-                onClick={() => setViewMode('flashcards')}
-                className={`px-3 min-h-[40px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  viewMode === 'flashcards'
-                    ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
-                    : 'text-slate-600 dark:text-neutral-400'
-                }`}
-              >
-                Flashcards ({activeSet.flashcards.length})
-              </button>
-              <button
-                type="button"
-                data-sound="tab"
-                onClick={() => {
-                  setReviewAllDueMode(false);
-                  setViewMode('reviewer');
-                }}
-                className={`px-3 min-h-[40px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  viewMode === 'reviewer'
-                    ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
-                    : 'text-slate-600 dark:text-neutral-400'
-                }`}
-              >
-                Reviewer
-              </button>
-              <button
-                type="button"
-                data-sound="tab"
-                onClick={() => {
-                  setReviewAllDueMode(false);
-                  setViewMode('sets');
-                }}
-                className={`px-3 min-h-[40px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  viewMode === 'sets'
-                    ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
-                    : 'text-slate-600 dark:text-neutral-400'
-                }`}
-              >
-                Saved Sets ({studySets.length})
-              </button>
-            </div>
-
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button variant="outline" size="sm" onClick={() => onStartQuiz(activeSet.id)}>
               Take Quiz ({activeSet.quizQuestions.length})
             </Button>
@@ -1252,6 +1283,79 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
               {builderOpen ? 'Hide Generator' : 'New Full Flashcards'}
             </Button>
           </div>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Study set views"
+          className="grid grid-cols-2 sm:inline-flex sm:flex-wrap gap-1 p-1 rounded-xl bg-stone-100 dark:bg-neutral-800 w-full sm:w-fit"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'flashcards'}
+            data-sound="tab"
+            onClick={() => setViewMode('flashcards')}
+            className={`px-3 py-2 min-h-[40px] rounded-lg text-xs font-semibold transition-colors inline-flex items-center justify-center text-center leading-tight cursor-pointer ${
+              viewMode === 'flashcards'
+                ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
+                : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
+            }`}
+          >
+            Flashcards ({activeSet.flashcards.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'schedule'}
+            data-sound="tab"
+            onClick={() => {
+              setReviewAllDueMode(false);
+              setViewMode('schedule');
+            }}
+            className={`px-3 py-2 min-h-[40px] rounded-lg text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-tight cursor-pointer ${
+              viewMode === 'schedule'
+                ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
+                : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
+            }`}
+          >
+            <CalendarClock className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
+            <span>SM-2 Schedule</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'reviewer'}
+            data-sound="tab"
+            onClick={() => {
+              setReviewAllDueMode(false);
+              setViewMode('reviewer');
+            }}
+            className={`px-3 py-2 min-h-[40px] rounded-lg text-xs font-semibold transition-colors inline-flex items-center justify-center text-center leading-tight cursor-pointer ${
+              viewMode === 'reviewer'
+                ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
+                : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
+            }`}
+          >
+            Reviewer
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'sets'}
+            data-sound="tab"
+            onClick={() => {
+              setReviewAllDueMode(false);
+              setViewMode('sets');
+            }}
+            className={`px-3 py-2 min-h-[40px] rounded-lg text-xs font-semibold transition-colors inline-flex items-center justify-center text-center leading-tight cursor-pointer ${
+              viewMode === 'sets'
+                ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-neutral-100 shadow-xs'
+                : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
+            }`}
+          >
+            Saved Sets ({studySets.length})
+          </button>
         </div>
       </Card>
 
@@ -1293,7 +1397,39 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
         </AlertBanner>
       )}
 
-      {viewMode === 'sets' ? (
+      {viewMode === 'schedule' ? (
+        <div key="schedule" className="animate-enter">
+          <Sm2ScheduleSummary
+            studySets={studySets}
+            activeSetId={activeSet.id}
+            onGoToMaterials={onGoToMaterials}
+            onStartDueQueue={(targetSetId) => {
+              if (targetSetId) {
+                onSelectSet(targetSetId);
+                setReviewAllDueMode(false);
+                setDueOnlyInSet(true);
+              } else {
+                setReviewAllDueMode(true);
+              }
+              setViewMode('flashcards');
+            }}
+            onOpenCard={(targetSetId, cardId) => {
+              const targetKey = makeCardKey(targetSetId, cardId);
+              setReviewAllDueMode(false);
+              setDueOnlyInSet(false);
+              setFlipped(false);
+              setViewMode('flashcards');
+              if (targetSetId === activeSet.id && !reviewAllDueMode && !dueOnlyInSet) {
+                const idx = sessionQueueKeys.indexOf(targetKey);
+                if (idx >= 0) setCardIndex(idx);
+              } else {
+                pendingJumpKeyRef.current = targetKey;
+                onSelectSet(targetSetId);
+              }
+            }}
+          />
+        </div>
+      ) : viewMode === 'sets' ? (
         <div key="sets" className="animate-enter space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {(showAllSets ? studySets : studySets.slice(0, 6)).map((set) => {
@@ -1388,17 +1524,17 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
         </div>
       ) : viewMode === 'reviewer' ? (
         <Card className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-200 dark:border-neutral-800">
-            <div>
-              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-stone-200 dark:border-neutral-800">
+            <div className="min-w-0 space-y-0.5">
+              <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-neutral-100 break-words">
                 {activeSet.title} — Full Reviewer
               </h2>
               <p className="text-xs text-slate-500 dark:text-neutral-400">
-                {activeSet.course} · Core concepts, formulas, worked examples &amp; exam traps (voice reads key points only)
+                {activeSet.course} · Structured handout with formulas, variable guides, tables &amp; examples
               </p>
             </div>
 
-            <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
+            <div className="w-full lg:w-auto flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="secondary"
@@ -1409,7 +1545,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                   void handleBuildFullReviewerForActiveSet();
                 }}
               >
-                {expandingReviewer ? 'Writing Full Reviewer...' : 'Rebuild Full Reviewer'}
+                {expandingReviewer ? 'Writing Reviewer...' : 'Rebuild Reviewer'}
               </Button>
               <Button
                 type="button"
@@ -1424,28 +1560,39 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
               </Button>
               {ttsSupported && (
                 <>
-                  <select
-                    aria-label="Natural voice"
-                    value={voice}
-                    onChange={(e) => setVoice(e.target.value as NaturalVoiceName)}
-                    className="min-h-[40px] w-full sm:w-auto max-w-full min-w-0 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 text-xs font-semibold text-slate-800 dark:text-neutral-200"
-                  >
-                    {NATURAL_VOICE_OPTIONS.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Speech speed"
-                    value={rate}
-                    onChange={(e) => setRate(Number(e.target.value))}
-                    className="min-h-[40px] max-w-full min-w-0 rounded-xl border border-stone-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 px-2.5 text-xs font-semibold text-slate-800 dark:text-neutral-200"
-                  >
-                    <option value={0.85}>0.85x Speed</option>
-                    <option value={1}>1.0x Normal</option>
-                    <option value={1.15}>1.15x Fast</option>
-                  </select>
+                  <div className="flex-1 sm:flex-initial min-w-[155px] max-w-full">
+                    <CourseDropdown
+                      variant="pill"
+                      size="sm"
+                      icon={<Volume2 className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
+                      ariaLabel="Natural voice"
+                      menuMinWidth={240}
+                      value={voice}
+                      onChange={(val) => setVoice(val)}
+                      options={NATURAL_VOICE_OPTIONS.map((v) => ({
+                        value: v.id,
+                        label: v.label,
+                        subtitle: v.description,
+                      }))}
+                    />
+                  </div>
+                  <div className="flex-1 sm:flex-initial min-w-[130px] max-w-full">
+                    <CourseDropdown
+                      variant="pill"
+                      size="sm"
+                      icon={<Gauge className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
+                      ariaLabel="Speech speed"
+                      align="right"
+                      menuMinWidth={195}
+                      value={String(rate)}
+                      onChange={(val) => setRate(Number(val))}
+                      options={[
+                        { value: '0.85', label: '0.85x Slow', subtitle: 'Clearer for formulas & terms' },
+                        { value: '1', label: '1.0x Normal', subtitle: 'Balanced study pace' },
+                        { value: '1.15', label: '1.15x Fast', subtitle: 'Quick summary review' },
+                      ]}
+                    />
+                  </div>
                   <Button
                     variant={speaking || ttsLoading ? 'danger' : 'outline'}
                     size="sm"
@@ -1467,9 +1614,11 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
               {speechError}
             </AlertBanner>
           )}
-          <MathText
-            text={activeSet.reviewerSummary}
-            className="font-lesson text-base sm:text-[17px] text-slate-800 dark:text-neutral-200 leading-[1.75]"
+          <ReviewerSheet
+            title={activeSet.title}
+            course={activeSet.course}
+            content={activeSet.reviewerSummary}
+            compactHeader
           />
         </Card>
       ) : (
@@ -1648,6 +1797,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                     <div className="py-5 sm:py-6 text-center min-w-0 w-full">
                       <MathText
                         text={activeItem.card.front}
+                        align="center"
                         className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-neutral-100 leading-relaxed"
                       />
                     </div>
@@ -1700,6 +1850,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                     <div className="py-5 sm:py-6 text-center min-w-0 w-full">
                       <MathText
                         text={activeItem.card.back}
+                        align="center"
                         className="font-lesson text-lg sm:text-xl font-semibold text-slate-900 dark:text-neutral-100 leading-relaxed"
                       />
                     </div>

@@ -274,6 +274,55 @@ function sampleWholeDocument(raw: string, maxChars = 75000): string {
   ].join('');
 }
 
+function normalizeReviewerMarkdown(raw: string): string {
+  let text = String(raw || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    // Fix rare double-escaped newlines in JSON output while preserving LaTeX commands (\nu, \nabla, \neq, etc.)
+    .replace(/(?<!\\)\\n(?=\s*(?:[#*\-•→\dA-Z$]|Formula|Where|Given|NOTE|TIP|IMPORTANT|Final Answer))/g, '\n');
+
+  // Convert \[...\] into single-line standalone $$...$$ blocks
+  text = text.replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => {
+    const compact = inner.replace(/\s*\n\s*/g, ' ').trim();
+    return `\n$$${compact}$$\n`;
+  });
+
+  // Compact multiline $$...$$ onto one line and isolate from inline labels like "Formula: $$...$$"
+  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_m, inner: string) => {
+    const compact = inner.replace(/\s*\n\s*/g, ' ').trim();
+    return `\n$$${compact}$$\n`;
+  });
+
+  // Clean accidental "**$$...$$**" or "`$...$`"
+  text = text.replace(/\*\*(\$\$?[^$\n]+\$\$?)\*\*/g, '$1').replace(/`(\$[^`\n]+\$)`/g, '$1');
+
+  // Split jammed inline Worked Example labels onto clean lines
+  text = text.replace(
+    /[ \t]+(?=(?:\*\*)?(?:Given|Formula|Step-by-step Solution|Solution|Final Answer|Where|NOTE|TIP|EXAM TRAP|IMPORTANT):\*?\*?)/gi,
+    '\n'
+  );
+
+  // Split jammed inline bullet symbols (• or →) onto separate lines
+  text = text.replace(/([^\n])[ \t]+([•→])[ \t]+/g, '$1\n$2 ');
+
+  // Normalize cramped dashed bullet lists after colons like "Key Ideas: - First - Second"
+  text = text.replace(/(:)[ \t]+([-•])[ \t]+/g, '$1\n$2 ');
+
+  // Promote standalone bold "Lesson X:" / "Part X:" lines without markdown headings into ### headings
+  text = text
+    .split('\n')
+    .map((line) => {
+      const t = line.trim();
+      if (/^\*\*(?:L\d+|Lesson\s+\d+|Part\s+[IVX\d]+|Module\s+\d+|Topic\s+\d+)[:.\-–\s][^*]{2,90}\*\*$/i.test(t)) {
+        return `## ${t.slice(2, -2).trim()}`;
+      }
+      return line;
+    })
+    .join('\n');
+
+  return text.replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export async function generateStudySetFromMaterial(params: {
   title: string;
   course: string;
@@ -317,16 +366,25 @@ export async function generateStudySetFromMaterial(params: {
       : 20;
 
   const focusHint = isFullQuiz
-    ? `FULL QUIZ MODE: Create an exhaustive, non-repetitive ${requestedCount}-question comprehensive exam covering EVERY major section, concept, definition, formula, and application from the entire uploaded document (~60% "mcq", ~20% "true_false", ~20% "short_answer"). Keep flashcards compact (6 high-yield cards) and reviewerSummary concise (key takeaways by section) so all ${requestedCount} quizQuestions are thorough and complete.`
+    ? `FULL QUIZ MODE: Create an exhaustive, non-repetitive ${requestedCount}-question comprehensive exam covering EVERY major section, concept, definition, formula, and application from the entire uploaded document (~60% "mcq", ~20% "true_false", ~20% "short_answer"). Keep flashcards compact (6 high-yield cards) and reviewerSummary cleanly organized with ## topic headings, crisp bullets, and single-line $$...$$ formulas.`
     : isFullFlashcards
-    ? `FULL FLASHCARD DECK MODE: Create an exhaustive, non-repetitive ${requestedCardCount}-card active-recall flashcard deck covering EVERY major topic, definition, formula (with SI units), principle, and real-world application across the ENTIRE uploaded document (beginning, middle, and end). Keep reviewerSummary concise (section takeaways) and quizQuestions compact (6 quick check items) so all ${requestedCardCount} flashcards are crisp, distinct, and thorough.`
+    ? `FULL FLASHCARD DECK MODE: Create an exhaustive, non-repetitive ${requestedCardCount}-card active-recall flashcard deck covering EVERY major topic, definition, formula (with SI units), principle, and real-world application across the ENTIRE uploaded document (beginning, middle, and end). Keep reviewerSummary cleanly structured with ## topic headings, concise "- **Term:** ..." bullets, and an ## ALL FORMULAS summary.`
     : isReviewerFocus
-    ? `FULL DETAILED REVIEWER MODE: Write an exhaustive, comprehensive, exam-ready Full Detailed Reviewer ("reviewerSummary") covering EVERY topic, subtopic, definition, derivation/physical law, formula (with variable meanings & SI units), worked example, common misconception, and key takeaway across the ENTIRE uploaded document from start to finish (aim for 1,500 to 3,200 words, well-structured with markdown headings). Include ${requestedCardCount} supporting flashcards and ${requestedCount} supporting quiz questions.`
+    ? `FULL DETAILED REVIEWER MODE: Write an exhaustive, cleanly organized, exam-ready Full Detailed Reviewer ("reviewerSummary") covering EVERY topic, subtopic, definition, derivation/physical law, formula (with variable meanings & SI units), worked example, common misconception, and key takeaway across the ENTIRE uploaded document from start to finish (aim for 1,500 to 3,200 words, well-structured with ## and ### headings, separate-line bullets, and standalone single-line $$...$$ equations). Include ${requestedCardCount} supporting flashcards and ${requestedCount} supporting quiz questions.`
     : params.focus === 'quiz'
-    ? `Create a comprehensive ${requestedCount}-question mixed quiz covering all major sections of the document, plus a detailed section-by-section reviewer and ${requestedCardCount} flashcards.`
+    ? `Create a comprehensive ${requestedCount}-question mixed quiz covering all major sections of the document, plus a cleanly structured section-by-section reviewer and ${requestedCardCount} flashcards.`
     : params.focus === 'flashcards'
-    ? `Prioritize high-yield active-recall flashcards (${requestedCardCount} cards) and ${requestedCount} mixed quiz questions, plus a structured reviewer.`
-    : `Produce a detailed multi-section reviewer summary (not a shallow blurb), ${requestedCardCount} high-yield flashcards, and ${requestedCount} mixed quiz questions covering the entire document.`;
+    ? `Prioritize high-yield active-recall flashcards (${requestedCardCount} cards) and ${requestedCount} mixed quiz questions, plus a cleanly structured reviewer.`
+    : `Produce a well-organized multi-section reviewer handout (using ## lessons, ### subtopics, separate-line bullets, single-line $$...$$ formulas, Where: unit bullets, tables, and ## ALL FORMULAS), ${requestedCardCount} high-yield flashcards, and ${requestedCount} mixed quiz questions covering the entire document.`;
+
+  const reviewerFormatRules = `REVIEWER ORGANIZATION RULES (STRICT):
+- Structure with clear ## lesson headers (e.g., "## L1: Topic Title", "## L2: Next Topic") and ### subheadings (e.g., "### Key Concepts", "### Comparison", "### Worked Example").
+- Put EACH bullet point on its own line starting with "- **Key Term:** concise explanation" (NEVER write multi-sentence walls of prose or jam multiple bullets onto one line).
+- For EVERY equation: put "Formula:" on its own line, followed on the NEXT line by a standalone single-line $$...$$ equation, followed by "Where:" on its own line and each variable on its OWN "• $symbol$ = meaning ($\\text{SI unit}$)" line.
+- Put "NOTE:" exam traps on their own line. Use clean Markdown tables ("| Property | Option A | Option B |") for comparisons.
+- Format Worked Examples with each label on its own line: "**Given:**", "**Formula:**", "**Step-by-step Solution:**", "**Final Answer:**".
+- End with "## ALL FORMULAS", placing each formula name on one line and its standalone single-line $$...$$ equation on the very next line.
+- Never split $$ across lines, never use \\[...\\] or \\begin{aligned}, and never wrap **bold** around $...$.`;
 
   const systemInstruction = isFullQuiz
     ? `You are creating a comprehensive Full Quiz strictly grounded in the provided uploaded document (PDF, DOCX, PPTX, TXT, notes, or slides). Wrap mathematical or physics formulas in $...$ KaTeX syntax when formulas appear. Generate:
@@ -335,7 +393,8 @@ export async function generateStudySetFromMaterial(params: {
    - "true_false" (~20%): choices ["True", "False"], "correctIndex" 0 or 1
    - "short_answer" (~20%): choices [], "correctIndex" 0, "acceptableAnswers" with 1-3 concise accepted answers (term, formula value, or value with/without unit)
    Include a helpful 1-2 sentence "explanation" citing the concept or formula for every question.
-2. "reviewerSummary": A well-organized section-by-section study guide covering the document's core topics.
+2. "reviewerSummary": A clean, strictly formatted section-by-section reviewer handout.
+${reviewerFormatRules}
 3. "flashcards": 5 concise Q&A recap cards from the document.
 Never invent personal data or facts absent from the uploaded document.`
     : isFullFlashcards
@@ -344,31 +403,25 @@ Never invent personal data or facts absent from the uploaded document.`
    - "front": Crisp, specific question, term, equation prompt, or scenario (under 240 chars)
    - "back": Clear, accurate answer including exact definition, formula in $...$, SI units, or key takeaway (concise, easy to recall)
    Cover every major concept without duplicate or trivial cards.
-2. "reviewerSummary": A well-organized section-by-section outline of the document's key points and formulas.
+2. "reviewerSummary": A clean, strictly formatted section-by-section study outline.
+${reviewerFormatRules}
 3. "quizQuestions": 5 quick review questions (mcq / true_false) from the document.
 Never invent personal data or facts absent from the uploaded document.`
     : isReviewerFocus
-    ? `You are creating an EXHAUSTIVE, COMPLETE FULL DETAILED REVIEWER strictly grounded in the provided Study Material (aligned with DepEd Senior High School / Grade 12 standards and Physics 1–3 when applicable).
-DO NOT write a short summary or shallow bullet list. Expand every major section in depth so a student can master the entire topic from this reviewer alone.
-Requirements for "reviewerSummary" (target 1,500–3,200 words, strictly under 26,000 characters):
-Organize with clear markdown headings:
-- ## Core Overview & Big Picture — Explain what the topic covers, how concepts connect, and why it matters.
-- ## Detailed Topic-by-Topic Breakdown — Create a separate ### subheading for EVERY major topic, law, and subtopic across the entire source material (beginning, middle, and end). Under each subheading, write clear conceptual explanations (how and why it works, conditions/assumptions, cause-and-effect relationships, key distinctions) plus structured bullet points.
-- ## Complete Formula & Law Reference — List EVERY important formula, law, and constant. Show each main equation on its own single line using $$...$$ (or inline $...$), then explain every variable symbol, its SI unit, when the equation applies, and sign conventions.
-- ## Worked Examples & Step-by-Step Applications — Provide 2 to 4 clear, complete worked examples grounded in the material showing **Given:**, **Formula:**, **Step-by-step Solution:**, and **Final Answer:** with SI units.
-- ## Common Mistakes & Exam Traps — Highlight frequent misconceptions, unit/sign errors, and subtle differences students mix up.
-- ## High-Yield Exam Checklist & Key Takeaways — Crisp rapid-recall summary of essential rules and must-know facts.
-
-MATH & FORMATTING RULES (CRITICAL FOR CLEAN RENDERING):
-- Wrap inline symbols, variables, and units in $...$ (e.g., $F = ma$, $v_0 = 20\\text{ m/s}$).
-- Put standalone display equations on their own single line using $$...$$ (NEVER split $$ across multiple lines, NEVER use \\[...\\], NEVER use \\begin{aligned}, NEVER wrap **bold** around $...$).
-- NEVER use markdown tables (|---|). Use headings, **bold labels**, and clean bullets instead.
+    ? `You are creating an EXHAUSTIVE, EXAM-READY SUMMATIVE REVIEWER HANDOUT strictly grounded in the provided Study Material (aligned with DepEd Senior High School Grade 12 Physics 1–3 when applicable).
+Target 1,500–3,200 words (strictly under 26,000 characters) for "reviewerSummary".
+${reviewerFormatRules}
 
 Also generate:
 - "flashcards": ${requestedCardCount} high-yield Q&A flashcards reinforcing the reviewer's core concepts.
 - "quizQuestions": ${requestedCount} mixed quiz questions ("mcq", "true_false", "short_answer") with explanations.
 Never invent personal data or unsupported facts.`
-    : `You are creating comprehensive study materials strictly based on the provided Study Material (aligned with Senior High School / Grade 12 standards and Physics 1–3 when applicable). Wrap mathematical or physics formulas in $...$ KaTeX syntax when formulas appear (never use markdown tables or multi-line $$...$$). Generate: (1) a thorough, detailed multi-section reviewerSummary (at least 600–1,200 words) organized with ## headings covering core overview, detailed concept explanations, key formulas with SI units and variable meanings, a worked example, and key takeaways; (2) ${requestedCardCount} high-yield Q&A flashcards; (3) ${requestedCount} mixed quiz questions combining type "mcq" (4 choices, 0-based correctIndex), type "true_false" (choices ["True", "False"], correctIndex 0 or 1), and type "short_answer" (choices [], correctIndex 0, acceptableAnswers array with 1-3 concise accepted answers), plus a clear 1-2 sentence explanation for each. Never invent personal data.`;
+    : `You are creating comprehensive study materials strictly based on the provided Study Material (aligned with Senior High School / Grade 12 standards and Physics 1–3 when applicable). Format "reviewerSummary" (700–1,500 words) following these strict rules:
+${reviewerFormatRules}
+
+Also generate:
+- "flashcards": ${requestedCardCount} high-yield Q&A flashcards.
+- "quizQuestions": ${requestedCount} mixed quiz questions combining "mcq" (4 choices, 0-based correctIndex), "true_false" (choices ["True", "False"], correctIndex 0 or 1), and "short_answer" (choices [], correctIndex 0, acceptableAnswers array with 1-3 concise accepted answers), plus a clear 1-2 sentence explanation for each. Never invent personal data.`;
 
   const response = await generateWithResilience(ai, (model) => ({
     contents: `Study Material Title: ${params.title}\nCourse: ${params.course}\nFocus: ${focusHint}\n\nUploaded Document Content:\n${safeContent}`,
@@ -384,8 +437,8 @@ Never invent personal data or unsupported facts.`
           reviewerSummary: {
             type: Type.STRING,
             description: isReviewerFocus
-              ? 'Exhaustive, multi-section Full Detailed Reviewer (1500-3200 words) with ## and ### headings, conceptual breakdowns, $...$ and single-line $$...$$ formulas, SI units, worked examples, exam traps, and key takeaways (no markdown tables).'
-              : 'Thorough, detailed study reviewer with ## headings, concept explanations, $...$ formulas, SI units, and key takeaways (no markdown tables).',
+              ? 'Exhaustive, cleanly organized Summative Reviewer Handout (1500-3200 words) using ## and ### headers, separate-line bullets, Formula: + single-line $$...$$ equations, Where: variable/unit bullets, Markdown tables, NOTE: tips, structured Worked Examples, and ## ALL FORMULAS.'
+              : 'Cleanly organized Summative Reviewer Handout using ## and ### headers, separate-line bullets, Formula: + single-line $$...$$ equations, Where: variable/unit bullets, Markdown tables, and ## ALL FORMULAS.',
           },
           flashcards: {
             type: Type.ARRAY,
@@ -519,8 +572,12 @@ Never invent personal data or unsupported facts.`
       };
     });
 
+  const normalizedSummary = normalizeReviewerMarkdown(
+    String(parsed.reviewerSummary || 'Summary unavailable.')
+  );
+
   return {
-    reviewerSummary: String(parsed.reviewerSummary || 'Summary unavailable.').trim().slice(0, 28000),
+    reviewerSummary: (normalizedSummary || 'Summary unavailable.').slice(0, 28000),
     flashcards,
     quizQuestions,
   };

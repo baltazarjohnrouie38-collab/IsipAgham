@@ -2,22 +2,52 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
-  ChevronLeft,
+  BookOpen,
+  CheckCircle2,
   CornerDownLeft,
   Search,
+  Sigma,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { ALL_LESSONS, COURSES_META, getLessonsByCourse } from '../data/lessons';
 import type { PhysicsCourse } from '../types';
-import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { CourseDropdown, type CourseDropdownOption } from '../components/ui/CourseDropdown';
 import { MathInline } from '../components/ui/MathText';
+import { PageHeader } from '../components/ui/PageHeader';
 import { QuickFormulasView } from '../components/study/QuickFormulasView';
-import { COURSE_DOT_BG, DeckCard } from '../components/study/DeckCard';
-import { SteppedPath, type PathNodeItem } from '../components/study/SteppedPath';
 
-type LearnViewMode = 'path' | 'list' | 'formulas';
+type LearnHubTab = 'lessons' | 'formulas';
+type CourseFilter = 'All' | PhysicsCourse;
+
+const LESSON_COURSE_SUBTITLES: Record<PhysicsCourse, string> = {
+  'Physics 1': 'Kinematics, Dynamics & SHM',
+  'Physics 2': 'Gravity, Fluids & Thermodynamics',
+  'Physics 3': 'Electricity & Electromagnetism',
+};
+
+const LESSON_COURSE_OPTIONS: CourseDropdownOption<CourseFilter>[] = [
+  {
+    value: 'All',
+    label: 'All Courses',
+    count: ALL_LESSONS.length,
+    subtitle: 'Physics 1, 2, and 3 modules',
+  },
+  ...COURSES_META.map((c) => ({
+    value: c.course as CourseFilter,
+    label: c.course,
+    count: getLessonsByCourse(c.course).length,
+    subtitle: LESSON_COURSE_SUBTITLES[c.course],
+  })),
+];
+
+const COURSE_BAR_COLOR: Record<PhysicsCourse, string> = {
+  'Physics 1': 'bg-[#007AFF] dark:bg-sky-400',
+  'Physics 2': 'bg-amber-500 dark:bg-amber-400',
+  'Physics 3': 'bg-emerald-600 dark:bg-emerald-400',
+};
 
 export const LessonsPage: React.FC = () => {
   const { profile } = useAuth();
@@ -27,17 +57,13 @@ export const LessonsPage: React.FC = () => {
   const initialCourseParam = searchParams.get('course') as PhysicsCourse | null;
   const initialTabParam = searchParams.get('tab');
 
-  const [activeCourse, setActiveCourse] = useState<PhysicsCourse | null>(
+  const [hubTab, setHubTab] = useState<LearnHubTab>(
+    initialTabParam === 'formulas' ? 'formulas' : 'lessons'
+  );
+  const [courseFilter, setCourseFilter] = useState<CourseFilter>(
     initialCourseParam && COURSES_META.some((c) => c.course === initialCourseParam)
       ? initialCourseParam
-      : null
-  );
-  const [viewMode, setViewMode] = useState<LearnViewMode>(
-    initialTabParam === 'formulas'
-      ? 'formulas'
-      : initialTabParam === 'list'
-      ? 'list'
-      : 'path'
+      : 'All'
   );
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -47,14 +73,13 @@ export const LessonsPage: React.FC = () => {
   useEffect(() => {
     const cParam = searchParams.get('course') as PhysicsCourse | null;
     const tParam = searchParams.get('tab');
+
+    setHubTab(tParam === 'formulas' ? 'formulas' : 'lessons');
     if (cParam && COURSES_META.some((c) => c.course === cParam)) {
-      setActiveCourse(cParam);
-    } else if (!cParam && tParam !== 'formulas' && tParam !== 'list') {
-      setActiveCourse(null);
+      setCourseFilter(cParam);
+    } else if (!cParam) {
+      setCourseFilter('All');
     }
-    if (tParam === 'formulas') setViewMode('formulas');
-    else if (tParam === 'list') setViewMode('list');
-    else setViewMode('path');
   }, [searchParams]);
 
   const completedSet = useMemo(
@@ -62,38 +87,39 @@ export const LessonsPage: React.FC = () => {
     [profile?.lessonsCompleted]
   );
 
-  const totalCompleted = ALL_LESSONS.filter((l) => completedSet.has(l.id)).length;
-
-  const selectedCourseMeta = useMemo(
-    () => COURSES_META.find((c) => c.course === activeCourse) || COURSES_META[0],
-    [activeCourse]
+  const totalCompleted = useMemo(
+    () => ALL_LESSONS.filter((l) => completedSet.has(l.id)).length,
+    [completedSet]
   );
 
-  const openCourse = (course: PhysicsCourse) => {
-    setActiveCourse(course);
-    setViewMode('path');
-    setSearchParams({ course });
+  const nextLesson = useMemo(() => {
+    const pool =
+      courseFilter === 'All' ? ALL_LESSONS : getLessonsByCourse(courseFilter);
+    return pool.find((l) => !completedSet.has(l.id)) || pool[0];
+  }, [courseFilter, completedSet]);
+
+  const selectCourse = (nextCourse: CourseFilter) => {
+    setCourseFilter(nextCourse);
+    const params: Record<string, string> = {};
+    if (nextCourse !== 'All') params.course = nextCourse;
+    if (hubTab === 'formulas') params.tab = 'formulas';
+    setSearchParams(params);
   };
 
-  const backToCourseGrid = () => {
-    setActiveCourse(null);
-    setViewMode('path');
-    setSearchParams({});
-  };
-
-  const switchMode = (mode: LearnViewMode) => {
-    setViewMode(mode);
-    const next: Record<string, string> = {};
-    if (activeCourse && mode !== 'formulas') next.course = activeCourse;
-    if (mode !== 'path') next.tab = mode;
-    setSearchParams(next);
+  const switchHubTab = (nextTab: LearnHubTab) => {
+    setHubTab(nextTab);
+    const params: Record<string, string> = {};
+    if (courseFilter !== 'All') params.course = courseFilter;
+    if (nextTab === 'formulas') params.tab = 'formulas';
+    setSearchParams(params);
   };
 
   const normalizedQuery = query.trim().toLowerCase();
 
   const searchMatches = useMemo(() => {
     if (!normalizedQuery) return [];
-    const pool = activeCourse ? getLessonsByCourse(activeCourse) : ALL_LESSONS;
+    const pool =
+      courseFilter === 'All' ? ALL_LESSONS : getLessonsByCourse(courseFilter);
     return pool
       .filter(
         (l) =>
@@ -102,20 +128,27 @@ export const LessonsPage: React.FC = () => {
           l.objective.toLowerCase().includes(normalizedQuery) ||
           l.keyFormula.toLowerCase().includes(normalizedQuery) ||
           l.course.toLowerCase().includes(normalizedQuery) ||
-          (l.depedAlignment?.competencyCode || '').toLowerCase().includes(normalizedQuery) ||
-          (l.depedAlignment?.learningCompetency || '').toLowerCase().includes(normalizedQuery)
+          (l.depedAlignment?.competencyCode || '')
+            .toLowerCase()
+            .includes(normalizedQuery) ||
+          (l.depedAlignment?.learningCompetency || '')
+            .toLowerCase()
+            .includes(normalizedQuery)
       )
       .slice(0, 8);
-  }, [normalizedQuery, activeCourse]);
+  }, [normalizedQuery, courseFilter]);
 
   useEffect(() => {
     setActiveMatchIdx(0);
-  }, [normalizedQuery, activeCourse]);
+  }, [normalizedQuery, courseFilter]);
 
   useEffect(() => {
     if (!searchOpen) return;
     const handlePointerDown = (e: PointerEvent) => {
-      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+      if (
+        searchBoxRef.current &&
+        !searchBoxRef.current.contains(e.target as Node)
+      ) {
         setSearchOpen(false);
       }
     };
@@ -132,7 +165,9 @@ export const LessonsPage: React.FC = () => {
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setSearchOpen(true);
-      setActiveMatchIdx((prev) => (prev <= 0 ? searchMatches.length - 1 : prev - 1));
+      setActiveMatchIdx((prev) =>
+        prev <= 0 ? searchMatches.length - 1 : prev - 1
+      );
     } else if (e.key === 'Enter' && searchOpen) {
       e.preventDefault();
       const target = searchMatches[activeMatchIdx] ?? searchMatches[0];
@@ -145,406 +180,341 @@ export const LessonsPage: React.FC = () => {
     }
   };
 
-  const courseLessons = useMemo(
-    () => getLessonsByCourse(selectedCourseMeta.course),
-    [selectedCourseMeta.course]
+  const visibleCourseSections = useMemo(
+    () =>
+      courseFilter === 'All'
+        ? COURSES_META
+        : COURSES_META.filter((c) => c.course === courseFilter),
+    [courseFilter]
   );
-
-  const coursePathNodes = useMemo<PathNodeItem[]>(() => {
-    let assignedCurrent = false;
-    return courseLessons.map((lesson) => {
-      const done = completedSet.has(lesson.id);
-      let status: PathNodeItem['status'] = 'upcoming';
-      if (done) {
-        status = 'completed';
-      } else if (!assignedCurrent) {
-        status = 'current';
-        assignedCurrent = true;
-      }
-      return {
-        id: lesson.id,
-        code: lesson.code,
-        title: lesson.title,
-        subtitle: `${lesson.depedAlignment?.competencyCode ? `${lesson.depedAlignment.competencyCode} · ` : ''}${lesson.objective}`,
-        status,
-        onClick: () => navigate(`/lessons/${lesson.id}`),
-      };
-    });
-  }, [courseLessons, completedSet, navigate]);
-
-  const nextInCourse = useMemo(
-    () => courseLessons.find((l) => !completedSet.has(l.id)) || courseLessons[0],
-    [courseLessons, completedSet]
-  );
-
-  // OVERVIEW MODE: 3 Physics Course Decks + Live Search + Quick Formula Sheet Link
-  if (!activeCourse && viewMode !== 'formulas' && viewMode !== 'list') {
-    return (
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white">
-              Physics Courses
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-              {totalCompleted}/{ALL_LESSONS.length} DepEd Grade 12 lessons completed
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <Button variant="outline" size="sm" onClick={() => switchMode('formulas')}>
-              Formula Sheet
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => switchMode('list')}>
-              All {ALL_LESSONS.length} Topics
-            </Button>
-          </div>
-        </div>
-
-        {/* Live Search Combobox */}
-        <div ref={searchBoxRef} className="relative w-full">
-          <Search
-            className="h-4 w-4 text-slate-400 dark:text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            role="combobox"
-            aria-expanded={searchOpen && Boolean(normalizedQuery)}
-            aria-autocomplete="list"
-            value={query}
-            onFocus={() => {
-              if (query.trim()) setSearchOpen(true);
-            }}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSearchOpen(Boolean(e.target.value.trim()));
-            }}
-            onKeyDown={handleSearchKeyDown}
-            placeholder="Jump to any lesson, DepEd code (e.g. STEM_GP12KIN), or formula..."
-            aria-label="Search lessons"
-            className="w-full h-11 pl-10 pr-10 rounded-full liquid-glass text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-4 focus:ring-[#007AFF]/20"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('');
-                setSearchOpen(false);
-              }}
-              aria-label="Clear lesson search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-
-          {searchOpen && normalizedQuery && (
-            <div
-              role="listbox"
-              aria-label="Matching lessons"
-              className="animate-pop origin-top absolute left-0 right-0 mt-1.5 rounded-[22px] liquid-glass-strong p-1.5 z-40 shadow-2xl max-h-80 overflow-y-auto"
-            >
-              {searchMatches.length === 0 ? (
-                <div className="px-3.5 py-4 text-center space-y-1">
-                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                    No lessons match &ldquo;{query.trim()}&rdquo;
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    <span>Quick Jump ({searchMatches.length})</span>
-                    <span className="hidden sm:inline-flex items-center gap-1">
-                      <CornerDownLeft className="h-3 w-3" aria-hidden="true" /> Enter to open
-                    </span>
-                  </div>
-                  <div className="space-y-0.5">
-                    {searchMatches.map((lesson, idx) => {
-                      const isActive = idx === activeMatchIdx;
-                      const isDone = completedSet.has(lesson.id);
-                      return (
-                        <button
-                          key={lesson.id}
-                          type="button"
-                          role="option"
-                          aria-selected={isActive}
-                          onMouseEnter={() => setActiveMatchIdx(idx)}
-                          onClick={() => {
-                            setSearchOpen(false);
-                            navigate(`/lessons/${lesson.id}`);
-                          }}
-                          className={`w-full text-left px-3 py-2.5 rounded-[14px] transition-colors cursor-pointer flex items-start justify-between gap-2.5 ${
-                            isActive
-                              ? 'bg-[#007AFF]/12 dark:bg-sky-400/18'
-                              : 'hover:bg-white/70 dark:hover:bg-white/10'
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-xs font-bold text-[#007AFF] dark:text-sky-300 tabular-nums">
-                                {lesson.code}
-                              </span>
-                              <span className="text-xs sm:text-sm font-semibold text-slate-950 dark:text-white truncate">
-                                {lesson.title}
-                              </span>
-                              {isDone && (
-                                <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                                  · Done
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                              {lesson.course} · {lesson.objective}
-                            </p>
-                          </div>
-                          <ArrowRight
-                            className="h-4 w-4 text-[#007AFF] dark:text-sky-400 shrink-0 mt-1"
-                            aria-hidden="true"
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* 3 Visual Course Decks (Physics 1, Physics 2, Physics 3) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {COURSES_META.map((meta) => {
-            const allInCourse = getLessonsByCourse(meta.course);
-            const doneInCourse = allInCourse.filter((l) => completedSet.has(l.id)).length;
-            const pctCourse = Math.round((doneInCourse / allInCourse.length) * 100);
-
-            return (
-              <DeckCard
-                key={meta.course}
-                title={meta.course}
-                subtitle={`${allInCourse.length} lessons · ${doneInCourse} completed`}
-                course={meta.course}
-                progressPct={pctCourse}
-                completed={doneInCourse === allInCourse.length}
-                onClick={() => openCourse(meta.course)}
-              />
-            );
-          })}
-        </div>
-
-        {/* Featured Course Winding Path Preview */}
-        <Card className="p-4 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 dark:border-white/10 pb-3">
-            <div>
-              <h2 className="font-display text-base sm:text-lg font-bold text-slate-950 dark:text-white">
-                {selectedCourseMeta.fullTitle}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Click any milestone node to study step-by-step DepEd definitions, examples, and quizzes
-              </p>
-            </div>
-            <Link to={`/lessons/${nextInCourse.id}`}>
-              <Button size="sm" icon={<ArrowRight className="h-4 w-4" />}>
-                Open {nextInCourse.code}
-              </Button>
-            </Link>
-          </div>
-
-          <SteppedPath nodes={coursePathNodes} />
-        </Card>
-      </div>
-    );
-  }
-
-  // COURSE DETAIL / FORMULA SHEET / ALL TOPICS VIEW (Screenshot 2 Underline Header)
-  const visibleCourseSections = activeCourse
-    ? COURSES_META.filter((c) => c.course === activeCourse)
-    : COURSES_META;
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={backToCourseGrid}
-              aria-label="Back to Physics Courses"
-              className="h-9 w-9 rounded-full liquid-glass inline-flex items-center justify-center text-slate-700 dark:text-slate-200 hover:-translate-x-0.5 transition-all shrink-0 cursor-pointer"
-            >
-              <ChevronLeft className="h-4.5 w-4.5" aria-hidden="true" />
-            </button>
-
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                {activeCourse && (
-                  <span
-                    className={`h-4 w-4 rounded-[5px] shrink-0 ${
-                      COURSE_DOT_BG[activeCourse] || 'bg-[#007AFF]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                )}
-                <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-950 dark:text-white truncate">
-                  {viewMode === 'formulas'
-                    ? 'Formula Sheet'
-                    : activeCourse
-                    ? selectedCourseMeta.fullTitle
-                    : 'All DepEd Physics Lessons'}
-                </h1>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                {viewMode === 'formulas'
-                  ? `${ALL_LESSONS.length} Grade 12 equations & SI constants`
-                  : `${courseLessons.filter((l) => completedSet.has(l.id)).length}/${
-                      courseLessons.length
-                    } completed`}
-              </p>
-            </div>
-          </div>
-
-          {nextInCourse && viewMode !== 'formulas' && (
-            <Link to={`/lessons/${nextInCourse.id}`} className="shrink-0">
-              <Button size="sm" icon={<ArrowRight className="h-4 w-4" />}>
-                Study {nextInCourse.code}
+    <div className="space-y-6">
+      <PageHeader
+        title="DepEd Physics Curriculum"
+        subtitle={`${totalCompleted}/${ALL_LESSONS.length} Grade 12 modules completed across Physics 1, Physics 2, and Physics 3`}
+        action={
+          nextLesson ? (
+            <Link to={`/lessons/${nextLesson.id}`}>
+              <Button size="sm" icon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}>
+                Continue {nextLesson.code}
               </Button>
             </Link>
-          )}
+          ) : undefined
+        }
+      />
+
+      {/* Top Controls: Learn Switcher + Course Select */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Learn section switcher"
+          className="inline-flex items-center gap-1 p-1.5 rounded-full liquid-glass w-fit"
+        >
+          <button
+            type="button"
+            role="tab"
+            data-sound="tab"
+            aria-selected={hubTab === 'lessons'}
+            onClick={() => switchHubTab('lessons')}
+            className={`px-4 min-h-[40px] rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              hubTab === 'lessons'
+                ? 'liquid-lens-active text-[#007AFF] dark:text-[#4DA3FF]'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+            }`}
+          >
+            <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Lessons ({ALL_LESSONS.length})</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            data-sound="tab"
+            aria-selected={hubTab === 'formulas'}
+            onClick={() => switchHubTab('formulas')}
+            className={`px-4 min-h-[40px] rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              hubTab === 'formulas'
+                ? 'liquid-lens-active text-[#007AFF] dark:text-[#4DA3FF]'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+            }`}
+          >
+            <Sigma className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Formula Sheet</span>
+          </button>
         </div>
 
-        {/* Underline Tabs: Path | Topics List | Formula Sheet */}
-        <div className="flex items-center gap-6 border-b border-slate-200/80 dark:border-white/10">
-          {activeCourse && (
-            <button
-              type="button"
-              data-sound="tab"
-              onClick={() => switchMode('path')}
-              className={`pb-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
-                viewMode === 'path'
-                  ? 'border-[#007AFF] text-slate-950 dark:text-white dark:border-sky-400'
-                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              Path
-            </button>
-          )}
-          <button
-            type="button"
-            data-sound="tab"
-            onClick={() => switchMode('list')}
-            className={`pb-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
-              viewMode === 'list'
-                ? 'border-[#007AFF] text-slate-950 dark:text-white dark:border-sky-400'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            Lessons ({activeCourse ? courseLessons.length : ALL_LESSONS.length})
-          </button>
-          <button
-            type="button"
-            data-sound="tab"
-            onClick={() => switchMode('formulas')}
-            className={`pb-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
-              viewMode === 'formulas'
-                ? 'border-[#007AFF] text-slate-950 dark:text-white dark:border-sky-400'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            Formulas
-          </button>
-        </div>
+        {hubTab === 'lessons' && (
+          <CourseDropdown
+            value={courseFilter}
+            options={LESSON_COURSE_OPTIONS}
+            onChange={(val) => selectCourse(val)}
+            prefixLabel="Course"
+            ariaLabel="Filter lessons by course"
+            align="right"
+            className="sm:w-72"
+          />
+        )}
       </div>
 
-      {viewMode === 'formulas' ? (
-        <QuickFormulasView initialCourse={activeCourse || 'all'} />
-      ) : viewMode === 'path' ? (
-        <Card className="p-4 sm:p-6">
-          <SteppedPath nodes={coursePathNodes} />
-        </Card>
+      {hubTab === 'formulas' ? (
+        <QuickFormulasView
+          initialCourse={courseFilter === 'All' ? 'all' : courseFilter}
+        />
       ) : (
         <div className="space-y-6">
-          {visibleCourseSections.map((courseMeta) => {
-            const allInCourse = getLessonsByCourse(courseMeta.course);
-            const doneInCourse = allInCourse.filter((l) => completedSet.has(l.id)).length;
-            const pctCourse = Math.round((doneInCourse / allInCourse.length) * 100);
+          {/* Quick-Jump Search Combobox */}
+          <div ref={searchBoxRef} className="relative w-full">
+            <Search
+              className="h-4 w-4 text-slate-400 dark:text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              role="combobox"
+              aria-expanded={searchOpen && Boolean(normalizedQuery)}
+              aria-autocomplete="list"
+              value={query}
+              onFocus={() => {
+                if (query.trim()) setSearchOpen(true);
+              }}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSearchOpen(Boolean(e.target.value.trim()));
+              }}
+              onKeyDown={handleSearchKeyDown}
+              placeholder="Jump to any lesson, DepEd code (e.g. STEM_GP12KIN), or formula..."
+              aria-label="Search lessons"
+              className="w-full h-11 pl-10 pr-10 rounded-full liquid-glass text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-4 focus:ring-[#007AFF]/20"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setSearchOpen(false);
+                }}
+                aria-label="Clear lesson search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
 
-            return (
-              <section key={courseMeta.course} className="space-y-3">
-                <Card className="space-y-2.5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <h2 className="font-display text-lg font-bold text-slate-950 dark:text-neutral-100">
-                        {courseMeta.fullTitle}
-                      </h2>
-                      <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400">
-                        {courseMeta.description}
-                      </p>
-                    </div>
-                    <span className="text-sm font-bold text-slate-950 dark:text-neutral-100 tabular-nums shrink-0">
-                      {doneInCourse}/{allInCourse.length} ({pctCourse}%)
-                    </span>
+            {searchOpen && normalizedQuery && (
+              <div
+                role="listbox"
+                aria-label="Matching lessons"
+                className="animate-pop origin-top absolute left-0 right-0 mt-1.5 rounded-[22px] liquid-glass-strong p-1.5 z-40 shadow-2xl max-h-80 overflow-y-auto"
+              >
+                {searchMatches.length === 0 ? (
+                  <div className="px-3.5 py-4 text-center space-y-1">
+                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      No lessons match &ldquo;{query.trim()}&rdquo;
+                    </p>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-stone-200 dark:bg-neutral-800 overflow-hidden">
+                ) : (
+                  <>
+                    <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      <span>Quick Jump ({searchMatches.length})</span>
+                      <span className="hidden sm:inline-flex items-center gap-1">
+                        <CornerDownLeft className="h-3 w-3" aria-hidden="true" />{' '}
+                        Enter to open
+                      </span>
+                    </div>
+                    <div className="space-y-0.5">
+                      {searchMatches.map((lesson, idx) => {
+                        const isActive = idx === activeMatchIdx;
+                        const isDone = completedSet.has(lesson.id);
+                        return (
+                          <button
+                            key={lesson.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isActive}
+                            onMouseEnter={() => setActiveMatchIdx(idx)}
+                            onClick={() => {
+                              setSearchOpen(false);
+                              navigate(`/lessons/${lesson.id}`);
+                            }}
+                            className={`w-full text-left px-3 py-2.5 rounded-[14px] transition-colors cursor-pointer flex items-start justify-between gap-2.5 ${
+                              isActive
+                                ? 'bg-[#007AFF]/12 dark:bg-sky-400/18'
+                                : 'hover:bg-white/70 dark:hover:bg-white/10'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-bold text-[#007AFF] dark:text-sky-300 tabular-nums">
+                                  {lesson.code}
+                                </span>
+                                <span className="text-xs sm:text-sm font-semibold text-slate-950 dark:text-white truncate">
+                                  {lesson.title}
+                                </span>
+                                {isDone && (
+                                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                    · Done
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                {lesson.course} · {lesson.objective}
+                              </p>
+                            </div>
+                            <ArrowRight
+                              className="h-4 w-4 text-[#007AFF] dark:text-sky-400 shrink-0 mt-1"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 3 Clean IsipAgham Course Mastery Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {COURSES_META.map((meta) => {
+              const allInCourse = getLessonsByCourse(meta.course);
+              const doneInCourse = allInCourse.filter((l) =>
+                completedSet.has(l.id)
+              ).length;
+              const pctCourse = Math.round(
+                (doneInCourse / allInCourse.length) * 100
+              );
+              const isSelected = courseFilter === meta.course;
+
+              return (
+                <button
+                  key={meta.course}
+                  type="button"
+                  onClick={() =>
+                    selectCourse(isSelected ? 'All' : meta.course)
+                  }
+                  className={`apple-surface rounded-[22px] p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                    isSelected
+                      ? 'ring-2 ring-[#007AFF] dark:ring-sky-400 bg-white/95 dark:bg-slate-900/80'
+                      : 'hover:-translate-y-0.5'
+                  }`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#007AFF] dark:text-sky-400">
+                        {meta.course}
+                      </span>
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                        {doneInCourse}/{allInCourse.length} · {pctCourse}%
+                      </span>
+                    </div>
+                    <h2 className="font-display text-base font-bold text-slate-950 dark:text-white leading-snug">
+                      {meta.fullTitle}
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                      {meta.description}
+                    </p>
+                  </div>
+
+                  <div className="h-2 w-full rounded-full bg-stone-200/80 dark:bg-neutral-800 overflow-hidden">
                     <div
-                      className="h-full bg-blue-700 dark:bg-blue-500 transition-all duration-300"
+                      className={`h-full rounded-full transition-all duration-300 ${COURSE_BAR_COLOR[meta.course]}`}
                       style={{ width: `${pctCourse}%` }}
                     />
                   </div>
-                </Card>
+                </button>
+              );
+            })}
+          </div>
 
-                <Card padding="none" className="divide-y divide-stone-200/80 dark:divide-neutral-800 overflow-hidden">
-                  {allInCourse.map((lesson) => {
-                    const isDone = completedSet.has(lesson.id);
-                    return (
-                      <Link
-                        key={lesson.id}
-                        to={`/lessons/${lesson.id}`}
-                        className="group flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-blue-50/50 dark:hover:bg-neutral-800/45 transition-colors cursor-pointer"
-                      >
-                        <div className="flex-1 min-w-0 py-0.5">
-                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                            <span className="text-xs font-bold text-[#007AFF] dark:text-sky-400 tabular-nums">
-                              {lesson.code}
-                            </span>
-                            <span
-                              className={`text-sm sm:text-base font-semibold group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors ${
-                                isDone
-                                  ? 'text-slate-600 dark:text-neutral-400'
-                                  : 'text-slate-900 dark:text-neutral-100'
-                              }`}
-                            >
-                              {lesson.title}
-                            </span>
-                            {lesson.depedAlignment?.competencyCode && (
-                              <span className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
-                                · {lesson.depedAlignment.competencyCode}
+          {/* Grouped DepEd Lesson Lists */}
+          <div className="space-y-6">
+            {visibleCourseSections.map((courseMeta) => {
+              const allInCourse = getLessonsByCourse(courseMeta.course);
+              const doneInCourse = allInCourse.filter((l) =>
+                completedSet.has(l.id)
+              ).length;
+              const pctCourse = Math.round(
+                (doneInCourse / allInCourse.length) * 100
+              );
+
+              return (
+                <section key={courseMeta.course} className="space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 px-1">
+                    <div>
+                      <h2 className="font-display text-lg sm:text-xl font-bold text-slate-950 dark:text-white">
+                        {courseMeta.fullTitle}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                        {courseMeta.description}
+                      </p>
+                    </div>
+                    <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 tabular-nums shrink-0">
+                      {doneInCourse}/{allInCourse.length} completed ({pctCourse}%)
+                    </span>
+                  </div>
+
+                  <Card
+                    padding="none"
+                    className="divide-y divide-stone-200/80 dark:divide-neutral-800 overflow-hidden"
+                  >
+                    {allInCourse.map((lesson) => {
+                      const isDone = completedSet.has(lesson.id);
+                      return (
+                        <Link
+                          key={lesson.id}
+                          to={`/lessons/${lesson.id}`}
+                          className="group flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-blue-50/45 dark:hover:bg-white/4 transition-colors cursor-pointer"
+                        >
+                          <div className="flex-1 min-w-0 py-0.5">
+                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                              <span className="text-xs font-bold text-[#007AFF] dark:text-sky-400 tabular-nums">
+                                {lesson.code}
                               </span>
-                            )}
-                            {isDone && (
-                              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                                · Done
+                              <span
+                                className={`text-sm sm:text-base font-semibold group-hover:text-[#007AFF] dark:group-hover:text-sky-300 transition-colors ${
+                                  isDone
+                                    ? 'text-slate-600 dark:text-neutral-400'
+                                    : 'text-slate-950 dark:text-neutral-100'
+                                }`}
+                              >
+                                {lesson.title}
                               </span>
-                            )}
+                              {lesson.depedAlignment?.competencyCode && (
+                                <span className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
+                                  · {lesson.depedAlignment.competencyCode}
+                                </span>
+                              )}
+                              {isDone && (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                                  · <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Done
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400 mt-0.5 line-clamp-1">
+                              {lesson.depedAlignment?.learningCompetency ||
+                                lesson.objective}
+                            </p>
+
+                            <div className="text-xs text-blue-800 dark:text-blue-300 mt-1 max-w-full overflow-x-auto no-scrollbar">
+                              <MathInline text={lesson.keyFormula} />
+                            </div>
                           </div>
-                          <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400 mt-0.5 line-clamp-1">
-                            {lesson.depedAlignment?.learningCompetency || lesson.objective}
-                          </p>
-                          <div className="text-xs text-blue-800 dark:text-blue-300 mt-1 max-w-full overflow-x-auto no-scrollbar">
-                            <MathInline text={lesson.keyFormula} />
-                          </div>
-                        </div>
-                        <ArrowRight
-                          className="h-4 w-4 text-slate-400 group-hover:text-[#007AFF] shrink-0"
-                          aria-hidden="true"
-                        />
-                      </Link>
-                    );
-                  })}
-                </Card>
-              </section>
-            );
-          })}
+
+                          <ArrowRight
+                            className="h-4 w-4 text-slate-400 group-hover:text-[#007AFF] dark:group-hover:text-sky-400 shrink-0 transition-transform group-hover:translate-x-0.5"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      );
+                    })}
+                  </Card>
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

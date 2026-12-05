@@ -16,7 +16,7 @@ function repairMathEscapes(raw: string): string {
     .replace(/\x08(?=(?:ar|eta|inom|ig|ullet))/g, '\\b');
 }
 
-const KatexNode: React.FC<KatexNodeProps> = ({ expr, displayMode = false }) => {
+export const KatexNode: React.FC<KatexNodeProps> = ({ expr, displayMode = false }) => {
   const containerRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
@@ -39,14 +39,14 @@ const KatexNode: React.FC<KatexNodeProps> = ({ expr, displayMode = false }) => {
       ref={containerRef}
       className={
         displayMode
-          ? 'block my-2.5 max-w-full overflow-x-auto no-scrollbar py-1 text-center'
-          : 'inline-block align-baseline mx-0.5 max-w-full overflow-x-auto no-scrollbar align-middle'
+          ? 'block my-2.5 max-w-full overflow-x-auto overflow-y-hidden no-scrollbar py-1 text-center'
+          : 'inline-block align-baseline mx-0.5 max-w-full overflow-x-auto overflow-y-hidden no-scrollbar'
       }
     />
   );
 };
 
-interface TextSegment {
+export interface TextSegment {
   kind: 'text' | 'inline-math' | 'block-math';
   value: string;
 }
@@ -87,7 +87,6 @@ function typedExprToLatex(raw: string): string {
     .replace(/([A-Za-z\\]+)_([A-Za-z0-9,+-]{2,})\b/g, '$1_{$2}')
     .replace(/([A-Za-z0-9)\]}])\^(-?\d+(?:\.\d+)?)/g, '$1^{$2}')
     .replace(/\b([A-Za-z0-9_{}()\\]+)\s*\/\s*([A-Za-z0-9_{}()\\]+)\b/g, (full, num: string, den: string) => {
-      // Only convert clean single-term fractions inside equations, avoid prose words like "and/or"
       if (num.length > 18 || den.length > 18) return full;
       if (/^[a-z]{3,}$/i.test(num) && /^[a-z]{3,}$/i.test(den)) return full;
       return `\\frac{${num}}{${den}}`;
@@ -95,28 +94,19 @@ function typedExprToLatex(raw: string): string {
   return out;
 }
 
-/**
- * Converts un-delimited LaTeX commands and typed physics equations/variables
- * (e.g. `F = ma`, `v_x = v_0 cos(θ)`, `a_c = v^2 / r`, `m/s^2`, `10^-11`)
- * into `$...$` segments while preserving normal prose.
- */
 function autoWrapTypedMath(plain: string): string {
   if (!plain || plain.length < 2) return plain;
 
   let text = plain;
 
-  // 1. Wrap un-delimited LaTeX expressions (\frac{...}{...}, \sqrt{...}, \vec{...}, \Delta, etc.)
   text = text.replace(
     /(\\(?:frac|tfrac|dfrac|sqrt|vec|hat|bar|sum|oint)\{[^{}]*\}(?:\{[^{}]*\})?|\\(?:Delta|theta|alpha|omega|tau|mu|rho|Phi|varepsilon|pi|lambda|times|cdot|approx|le|ge|ne)(?:_[A-Za-z0-9{}]+|\^[A-Za-z0-9{}]+)?)/g,
     (m) => `$${m}$`
   );
 
-  // Merge adjacent `$a$ $b$` or `$a$=$b$` if any were created? Keep simple:
-  // 2. Wrap typed equations like `F_net = m * a`, `v_x = v_0 cos(θ)`, `PV = nRT`, `a_c = v^2 / r`, `E = mc^2`
   const eqRegex =
     /(^|[\s(])((?:Δ|Φ|ε|τ|α|ω|θ|μ|ρ|[A-Za-z]{1,4})(?:_[A-Za-z0-9]+|['²³])?\s*=\s*[A-Za-z0-9ΔΦεταωθμρπΩ²³'_.+\-*/^()·×\s]{1,42})(?=$|[.,;:!?\s)])/g;
   text = text.replace(eqRegex, (full, prefix: string, expr: string) => {
-    // Skip if already contains `$` or looks like English prose (long lowercase words without math operators)
     if (expr.includes('$')) return full;
     const rhs = expr.slice(expr.indexOf('=') + 1).trim();
     const hasMathSignal =
@@ -124,17 +114,14 @@ function autoWrapTypedMath(plain: string): string {
       /\b(?:cos|sin|tan|sqrt|mv|nRT|mc|ma|mgh|kx)\b/.test(rhs) ||
       /^[A-Za-z0-9]{1,4}\s*[A-Za-z0-9]{1,4}$/.test(rhs);
     if (!hasMathSignal) return full;
-    // Avoid grabbing trailing prose words after a space
     const cleanExpr = expr.replace(/\s+(?:where|when|if|is|in|and|or|at|to|for|with)\s*$/i, '').trim();
     return `${prefix}$${typedExprToLatex(cleanExpr)}$`;
   });
 
-  // 3. Wrap remaining isolated subscript/superscript tokens & units like `v_x`, `a_c`, `10^-11`, `m/s^2`, `m/s²`
   text = text.replace(
     /(^|[\s(])((?:10\^-?\d+|(?:m\/s|kg·m\/s|rad\/s|N·m|J\/\(mol·K\)|C|N|kg|m|s)(?:\^[23-]|²|³)|[A-Za-zΔΦεταωθμρ]_[A-Za-z0-9]+(?:\^[0-9-]+)?|[A-Za-z]\^[23]))(?=$|[\s.,;:!?)])/g,
     (full, prefix: string, token: string) => {
       if (token.includes('$')) return full;
-      // Wrap unit denominator/numerator nicely if it's a unit like m/s^2
       if (/^(?:m\/s|kg·m\/s|rad\/s|N·m)/.test(token)) {
         const unitTex = token.replace(/²|\^2/g, '^2').replace(/³|\^3/g, '^3').replace(/·/g, '\\cdot ');
         return `${prefix}$\\text{${unitTex.replace(/\^(\d)/g, '}$^$1\\text{')}}$`.replace(
@@ -149,7 +136,7 @@ function autoWrapTypedMath(plain: string): string {
   return text;
 }
 
-function splitMathSegments(input: string): TextSegment[] {
+export function splitMathSegments(input: string): TextSegment[] {
   const normalized = input
     .replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => `$$${inner}$$`)
     .replace(/\\\(([\s\S]*?)\\\)/g, (_m, inner: string) => `$${inner}$`);
@@ -212,7 +199,7 @@ function splitMathSegments(input: string): TextSegment[] {
   return segments;
 }
 
-function renderBoldText(text: string): React.ReactNode[] {
+export function renderBoldText(text: string): React.ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
@@ -222,109 +209,214 @@ function renderBoldText(text: string): React.ReactNode[] {
         </strong>
       );
     }
-    // Clean up stray unmatched bold markers when **...** spans across a $math$ segment
     return <React.Fragment key={idx}>{part.replace(/\*\*/g, '')}</React.Fragment>;
   });
 }
 
-function preprocessMarkdownMath(raw: string): string {
+export function preprocessMarkdownMath(raw: string): string {
   return raw
-    // Convert \[ ... \] (even multi-line) into single-line $$ ... $$ blocks
     .replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => {
       const compact = inner.replace(/\s*\n\s*/g, ' ').trim();
       return `\n$$${compact}$$\n`;
     })
-    // Collapse multi-line $$ ... $$ blocks into single-line $$ ... $$ so line splitting never breaks them
     .replace(/\$\$([\s\S]*?)\$\$/g, (_m, inner: string) => {
       const compact = inner.replace(/\s*\n\s*/g, ' ').trim();
       return `\n$$${compact}$$\n`;
     })
-    // Unwrap bold ** around inline or block math like **$F = ma$**
     .replace(/\*\*(\$\$?[^$]+\$\$?)\*\*/g, '$1')
-    // Strip stray backticks around LaTeX formulas
     .replace(/`(\$[^`]+\$)`/g, '$1');
 }
+
+export function isMarkdownTableRow(line: string): boolean {
+  const t = line.trim();
+  return t.startsWith('|') && t.endsWith('|') && t.length >= 3;
+}
+
+export function isMarkdownTableDivider(line: string): boolean {
+  const t = line.trim();
+  if (!t.startsWith('|') || !t.endsWith('|')) return false;
+  const cells = t
+    .slice(1, -1)
+    .split('|')
+    .map((c) => c.trim());
+  return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+}
+
+export function parseMarkdownTableCells(line: string): string[] {
+  return line
+    .trim()
+    .slice(1, -1)
+    .split('|')
+    .map((c) => c.trim());
+}
+
+export const renderSegmentsInline = (segments: TextSegment[]): React.ReactNode =>
+  segments.map((seg, segIdx) => {
+    if (seg.kind === 'block-math') {
+      return <KatexNode key={segIdx} expr={seg.value} displayMode />;
+    }
+    if (seg.kind === 'inline-math') {
+      return <KatexNode key={segIdx} expr={seg.value} />;
+    }
+    return <React.Fragment key={segIdx}>{renderBoldText(seg.value)}</React.Fragment>;
+  });
 
 interface MathTextProps {
   text: string;
   className?: string;
+  align?: 'left' | 'center';
 }
 
-export const MathText: React.FC<MathTextProps> = ({ text, className = '' }) => {
+export const MathText: React.FC<MathTextProps> = ({
+  text,
+  className = '',
+  align = 'left',
+}) => {
   const safeText = typeof text === 'string' ? text : '';
   const prepared = preprocessMarkdownMath(safeText);
   const lines = prepared.split('\n');
+  const alignClass = align === 'center' ? 'text-center' : 'text-left';
 
-  return (
-    <div className={`space-y-2 break-words min-w-0 max-w-full ${className}`}>
-      {lines.map((rawLine, lineIdx) => {
-        const trimmed = rawLine.trim();
-        if (!trimmed) {
-          return <div key={lineIdx} className="h-1.5" />;
-        }
+  const elements: React.ReactNode[] = [];
+  let i = 0;
 
-        if (/^-{3,}$/.test(trimmed)) {
-          return <hr key={lineIdx} className="border-stone-200 dark:border-neutral-700 my-2" />;
-        }
+  while (i < lines.length) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
 
-        const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
-        if (headingMatch) {
-          const headingSegments = splitMathSegments(headingMatch[1]);
-          return (
-            <h3
-              key={lineIdx}
-              className="font-display text-base sm:text-lg font-bold text-slate-950 dark:text-white pt-1.5"
-            >
-              {headingSegments.map((seg, segIdx) => {
-                if (seg.kind === 'inline-math' || seg.kind === 'block-math') {
-                  return <KatexNode key={segIdx} expr={seg.value} />;
-                }
-                return (
-                  <React.Fragment key={segIdx}>
-                    {renderBoldText(seg.value)}
-                  </React.Fragment>
-                );
-              })}
-            </h3>
-          );
-        }
+    if (!trimmed) {
+      elements.push(<div key={`sp-${i}`} className="h-1" />);
+      i += 1;
+      continue;
+    }
 
-        const segments = splitMathSegments(rawLine);
-        const isOnlyBlock =
-          segments.length === 1 && segments[0].kind === 'block-math';
+    // Markdown table block
+    if (
+      i + 1 < lines.length &&
+      isMarkdownTableRow(rawLine) &&
+      isMarkdownTableDivider(lines[i + 1])
+    ) {
+      const headers = parseMarkdownTableCells(rawLine);
+      const rows: string[][] = [];
+      let j = i + 2;
+      while (j < lines.length && isMarkdownTableRow(lines[j])) {
+        rows.push(parseMarkdownTableCells(lines[j]));
+        j += 1;
+      }
 
-        if (isOnlyBlock) {
-          return (
-            <div
-              key={lineIdx}
-              className="rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 px-4 py-2 overflow-x-auto"
-            >
-              <KatexNode expr={segments[0].value} displayMode />
-            </div>
-          );
-        }
+      elements.push(
+        <div
+          key={`tbl-${i}`}
+          className="my-2.5 w-full max-w-full overflow-x-auto rounded-xl border border-stone-200/90 dark:border-neutral-800 bg-white/75 dark:bg-neutral-950/60"
+        >
+          <table className="w-full min-w-[340px] border-collapse text-left text-xs sm:text-sm">
+            <thead>
+              <tr className="bg-blue-50/90 dark:bg-sky-950/60 border-b border-stone-200 dark:border-neutral-800">
+                {headers.map((head, hIdx) => (
+                  <th
+                    key={hIdx}
+                    className="px-3 py-2 font-display font-bold text-slate-950 dark:text-white whitespace-nowrap"
+                  >
+                    <MathInline text={head} />
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-200/80 dark:divide-neutral-800">
+              {rows.map((row, rIdx) => (
+                <tr key={rIdx} className="hover:bg-stone-50/70 dark:hover:bg-white/[0.02]">
+                  {headers.map((_, cIdx) => (
+                    <td
+                      key={cIdx}
+                      className="px-3 py-2 text-slate-800 dark:text-neutral-200 align-top"
+                    >
+                      <MathInline text={row[cIdx] || ''} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      i = j;
+      continue;
+    }
 
-        const isBullet = /^[-*•]\s+/.test(trimmed);
-        return (
-          <p key={lineIdx} className={isBullet ? 'pl-3' : ''}>
-            {segments.map((seg, segIdx) => {
-              if (seg.kind === 'block-math') {
-                return <KatexNode key={segIdx} expr={seg.value} displayMode />;
-              }
-              if (seg.kind === 'inline-math') {
-                return <KatexNode key={segIdx} expr={seg.value} />;
-              }
-              return (
-                <React.Fragment key={segIdx}>
-                  {renderBoldText(seg.value)}
-                </React.Fragment>
-              );
-            })}
-          </p>
-        );
-      })}
-    </div>
-  );
+    if (/^-{3,}$/.test(trimmed)) {
+      elements.push(
+        <hr key={`hr-${i}`} className="border-stone-200 dark:border-neutral-800 my-2" />
+      );
+      i += 1;
+      continue;
+    }
+
+    const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch) {
+      const headingSegments = splitMathSegments(headingMatch[1]);
+      elements.push(
+        <h3
+          key={`h-${i}`}
+          className={`font-display text-base sm:text-lg font-bold text-slate-950 dark:text-white pt-1.5 ${alignClass}`}
+        >
+          {renderSegmentsInline(headingSegments)}
+        </h3>
+      );
+      i += 1;
+      continue;
+    }
+
+    const segments = splitMathSegments(rawLine);
+    const isOnlyBlock = segments.length === 1 && segments[0].kind === 'block-math';
+
+    if (isOnlyBlock) {
+      elements.push(
+        <div
+          key={`blk-${i}`}
+          className="rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 px-3 sm:px-4 py-2 overflow-x-auto"
+        >
+          <KatexNode expr={segments[0].value} displayMode />
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
+    // Hanging-indent bullet & numbered lines
+    const bulletMatch = trimmed.match(/^(?:[-*•→]|(\d+[.)]))\s+(.+)$/);
+    if (bulletMatch) {
+      const marker = bulletMatch[1] || '•';
+      const content = bulletMatch[2];
+      const bulletSegments = splitMathSegments(content);
+      elements.push(
+        <div
+          key={`li-${i}`}
+          className="flex items-start gap-2.5 pl-1 sm:pl-2 text-left min-w-0"
+        >
+          <span
+            className="text-slate-500 dark:text-sky-400 font-bold shrink-0 select-none mt-[1px] tabular-nums"
+            aria-hidden="true"
+          >
+            {marker}
+          </span>
+          <div className="min-w-0 flex-1 break-words">
+            {renderSegmentsInline(bulletSegments)}
+          </div>
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
+    elements.push(
+      <p key={`p-${i}`} className={`${alignClass} break-words min-w-0`}>
+        {renderSegmentsInline(segments)}
+      </p>
+    );
+    i += 1;
+  }
+
+  return <div className={`space-y-2 break-words min-w-0 max-w-full ${className}`}>{elements}</div>;
 };
 
 export const MathInline: React.FC<{ text: string; className?: string }> = ({

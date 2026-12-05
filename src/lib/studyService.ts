@@ -48,6 +48,21 @@ export function makeDocId(prefix: string): string {
   return `${prefix}_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
+function sanitizeFirestoreId(raw: string | undefined | null, fallback = 'item'): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 128);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+function sanitizeCourse(raw: string | undefined | null): PhysicsCourse {
+  if (raw === 'Physics 1' || raw === 'Physics 2' || raw === 'Physics 3') {
+    return raw;
+  }
+  return 'Physics 1';
+}
+
 function sortByCreatedDesc<T extends { createdAt?: { toMillis?: () => number } }>(items: T[]): T[] {
   return [...items].sort((a, b) => {
     const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
@@ -175,7 +190,8 @@ export async function saveStudyMaterial(params: {
 }): Promise<string> {
   const id = makeDocId('mat');
   const cleanTitle = params.title.trim().slice(0, 160) || 'Untitled Material';
-  const cleanText = params.extractedText.trim().slice(0, 95000);
+  const cleanText = params.extractedText.trim().slice(0, 95000) || 'Study notes';
+  const cleanCourse = sanitizeCourse(params.course);
   const cleanPreview =
     typeof params.previewImageUrl === 'string' &&
     params.previewImageUrl.length <= 120000 &&
@@ -188,7 +204,7 @@ export async function saveStudyMaterial(params: {
       id,
       userId: params.userId,
       title: cleanTitle,
-      course: params.course,
+      course: cleanCourse,
       sourceType: params.sourceType,
       extractedText: cleanText,
       ...(cleanPreview ? { previewImageUrl: cleanPreview } : {}),
@@ -228,38 +244,68 @@ export async function saveStudySet(params: {
 }): Promise<string> {
   const id = makeDocId('set');
   const now = Date.now();
-  const formattedCards: FlashcardItem[] = params.flashcards.slice(0, 50).map((c, idx) => ({
-    id: `card_${idx}_${now}`,
-    front: c.front.slice(0, 500),
-    back: c.back.slice(0, 1000),
-    box: 1,
-    easeFactor: 2.5,
-    intervalDays: 0,
-    repetitions: 0,
-    nextReviewAt: now,
-  }));
+  const safeMaterialId = sanitizeFirestoreId(params.materialId, 'custom_material');
+  const safeLessonId = params.lessonId ? String(params.lessonId).trim().slice(0, 40) : '';
+  const safeTitle = String(params.title || '').trim().slice(0, 160) || 'Physics Study Set';
+  const safeCourse = sanitizeCourse(params.course);
+  const safeSummary =
+    String(params.reviewerSummary || '').trim().slice(0, 28000) ||
+    'Reviewer summary unavailable.';
 
-  const formattedQuestions: QuizQuestion[] = params.quizQuestions.slice(0, 50).map((q, idx) => ({
-    id: `q_${idx}_${now}`,
-    type: q.type || 'mcq',
-    question: q.question.slice(0, 500),
-    choices: (q.choices || []).slice(0, 4),
-    correctIndex: q.correctIndex ?? 0,
-    ...(q.acceptableAnswers && q.acceptableAnswers.length > 0
-      ? { acceptableAnswers: q.acceptableAnswers.slice(0, 5) }
-      : {}),
-    explanation: q.explanation.slice(0, 600),
-  }));
+  const formattedCards: FlashcardItem[] = (Array.isArray(params.flashcards) ? params.flashcards : [])
+    .filter((c) => c && (String(c.front || '').trim() || String(c.back || '').trim()))
+    .slice(0, 50)
+    .map((c, idx) => ({
+      id: `card_${idx}_${now}`,
+      front: String(c.front || '').trim().slice(0, 500) || 'Physics Concept',
+      back: String(c.back || '').trim().slice(0, 1000) || 'Review notes',
+      box: 1,
+      easeFactor: 2.5,
+      intervalDays: 0,
+      repetitions: 0,
+      nextReviewAt: now,
+    }));
+
+  const formattedQuestions: QuizQuestion[] = (
+    Array.isArray(params.quizQuestions) ? params.quizQuestions : []
+  )
+    .filter((q) => q && String(q.question || '').trim())
+    .slice(0, 50)
+    .map((q, idx) => {
+      const choices = Array.isArray(q.choices)
+        ? q.choices.map((ch) => String(ch || '').trim().slice(0, 300)).slice(0, 4)
+        : [];
+      const maxIdx = Math.max(0, choices.length - 1);
+      const rawIdx = typeof q.correctIndex === 'number' && Number.isFinite(q.correctIndex)
+        ? Math.round(q.correctIndex)
+        : 0;
+      const safeIdx = Math.max(0, Math.min(maxIdx, rawIdx));
+      const acceptable = Array.isArray(q.acceptableAnswers)
+        ? q.acceptableAnswers.map((a) => String(a || '').trim().slice(0, 120)).filter(Boolean).slice(0, 5)
+        : [];
+
+      return {
+        id: `q_${idx}_${now}`,
+        type: q.type || 'mcq',
+        question: String(q.question || '').trim().slice(0, 500),
+        choices,
+        correctIndex: safeIdx,
+        ...(acceptable.length > 0 ? { acceptableAnswers: acceptable } : {}),
+        explanation:
+          String(q.explanation || '').trim().slice(0, 600) ||
+          'Review the formula and units in your study notes.',
+      };
+    });
 
   try {
     await setDoc(doc(db, 'studySets', id), {
       id,
       userId: params.userId,
-      materialId: params.materialId,
-      ...(params.lessonId ? { lessonId: params.lessonId.slice(0, 40) } : {}),
-      title: params.title.trim().slice(0, 160),
-      course: params.course,
-      reviewerSummary: params.reviewerSummary.slice(0, 28000),
+      materialId: safeMaterialId,
+      ...(safeLessonId ? { lessonId: safeLessonId } : {}),
+      title: safeTitle,
+      course: safeCourse,
+      reviewerSummary: safeSummary,
       flashcards: formattedCards,
       quizQuestions: formattedQuestions,
       createdAt: serverTimestamp(),
@@ -357,18 +403,23 @@ export async function saveQuizAttempt(params: {
   xpEarned: number;
 }): Promise<void> {
   const id = makeDocId('quiz');
-  const percentage =
-    params.totalQuestions > 0 ? Math.round((params.score / params.totalQuestions) * 100) : 0;
+  const safeSetId = sanitizeFirestoreId(params.studySetId, 'study_set');
+  const safeTitle = String(params.studySetTitle || '').trim().slice(0, 160) || 'Physics Quiz';
+  const safeCourse = sanitizeCourse(params.course);
+  const safeTotal = Math.max(1, Math.min(100, Math.round(params.totalQuestions || 1)));
+  const safeScore = Math.max(0, Math.min(100, Math.round(params.score || 0)));
+  const safeXp = Math.max(0, Math.min(5000, Math.round(params.xpEarned || 0)));
+  const percentage = Math.max(0, Math.min(100, Math.round((safeScore / safeTotal) * 100)));
   const payload = {
     docId: id,
     userId: params.userId,
-    studySetId: params.studySetId,
-    studySetTitle: params.studySetTitle.slice(0, 160),
-    course: params.course,
-    score: params.score,
-    totalQuestions: params.totalQuestions,
+    studySetId: safeSetId,
+    studySetTitle: safeTitle,
+    course: safeCourse,
+    score: safeScore,
+    totalQuestions: safeTotal,
     percentage,
-    xpEarned: params.xpEarned,
+    xpEarned: safeXp,
   };
   if (!isNavigatorOnline()) {
     await enqueueOfflineProgressMutation({
@@ -383,13 +434,13 @@ export async function saveQuizAttempt(params: {
     await setDoc(doc(db, 'quizAttempts', id), {
       id,
       userId: params.userId,
-      studySetId: params.studySetId,
+      studySetId: safeSetId,
       studySetTitle: payload.studySetTitle,
-      course: params.course,
-      score: params.score,
-      totalQuestions: params.totalQuestions,
+      course: safeCourse,
+      score: safeScore,
+      totalQuestions: safeTotal,
       percentage,
-      xpEarned: params.xpEarned,
+      xpEarned: safeXp,
       createdAt: serverTimestamp(),
     });
   } catch (error) {
@@ -414,9 +465,9 @@ export async function saveStudySession(params: {
   xpEarned: number;
 }): Promise<void> {
   const id = makeDocId('sess');
-  const cleanDuration = Math.max(0, Math.round(params.durationSeconds));
-  const cleanCards = Math.max(0, Math.round(params.cardsReviewed));
-  const cleanXp = Math.max(0, Math.round(params.xpEarned));
+  const cleanDuration = Math.max(0, Math.min(86400, Math.round(params.durationSeconds || 0)));
+  const cleanCards = Math.max(0, Math.min(1000, Math.round(params.cardsReviewed || 0)));
+  const cleanXp = Math.max(0, Math.min(5000, Math.round(params.xpEarned || 0)));
   const payload = {
     docId: id,
     userId: params.userId,
@@ -818,7 +869,7 @@ export async function createAiChatSession(params: {
       ...(params.contextKey ? { contextKey: params.contextKey.slice(0, 120) } : {}),
       ...(params.contextLabel ? { contextLabel: params.contextLabel.slice(0, 160) } : {}),
       ...(cleanPreview ? { lastMessagePreview: cleanPreview } : {}),
-      messageCount: Math.max(0, Math.round(params.messageCount ?? 0)),
+      messageCount: Math.max(0, Math.min(5000, Math.round(params.messageCount ?? 0))),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -926,13 +977,15 @@ export async function saveAiMessage(params: {
   materialTitle?: string;
 }): Promise<void> {
   const id = makeDocId('msg');
+  const safeContent = String(params.content || '').trim().slice(0, 19500) || '...';
+  const safeSessionId = params.sessionId ? sanitizeFirestoreId(params.sessionId) : '';
   try {
     await setDoc(doc(db, 'aiMessages', id), {
       id,
       userId: params.userId,
-      ...(params.sessionId ? { sessionId: params.sessionId.slice(0, 128) } : {}),
+      ...(safeSessionId ? { sessionId: safeSessionId } : {}),
       role: params.role,
-      content: params.content.slice(0, 19500),
+      content: safeContent,
       ...(params.materialTitle ? { materialTitle: params.materialTitle.slice(0, 160) } : {}),
       createdAt: serverTimestamp(),
     });

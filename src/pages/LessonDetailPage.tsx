@@ -171,9 +171,10 @@ export const LessonDetailPage: React.FC = () => {
         ...(mode === 'quiz' ? { questionCount: 30 } : {}),
       });
 
+      const safeMaterialId = `lesson_${lesson.id}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
       const setId = await saveStudySet({
         userId: user.uid,
-        materialId: `lesson_${lesson.id}`,
+        materialId: safeMaterialId,
         lessonId: lesson.id,
         title: `${lesson.code} ${lesson.title}${titleSuffix}`,
         course: lesson.course,
@@ -459,12 +460,12 @@ export const LessonDetailPage: React.FC = () => {
           <dl className="divide-y divide-stone-200/80 dark:divide-neutral-800">
             {lesson.keyTerms.map((item, idx) => (
               <div key={idx} className="py-3.5 first:pt-0 last:pb-0 space-y-1.5">
-                <dt className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <span className="text-sm sm:text-base font-bold text-slate-950 dark:text-neutral-100">
+                <dt className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 min-w-0">
+                  <span className="text-sm sm:text-base font-bold text-slate-950 dark:text-neutral-100 break-words min-w-0">
                     <MathInline text={item.term} />
                   </span>
                   {(item.symbol || item.unit) && (
-                    <span className="text-xs font-medium text-blue-700 dark:text-sky-300 tabular-nums">
+                    <span className="text-xs font-medium text-blue-700 dark:text-sky-300 tabular-nums break-words">
                       {item.symbol && (
                         <>
                           Symbol: <MathInline text={item.symbol} />
@@ -571,7 +572,7 @@ export const LessonDetailPage: React.FC = () => {
               <div
                 role="tablist"
                 aria-label="Worked examples selector"
-                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
+                className="flex flex-wrap items-center gap-1.5 pb-1"
               >
                 {allExamples.map((ex, idx) => {
                   const active = idx === activeExampleIdx;
@@ -588,7 +589,7 @@ export const LessonDetailPage: React.FC = () => {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setActiveExampleIdx(idx)}
-                      className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                         active
                           ? 'bg-blue-700 text-white dark:bg-sky-500 dark:text-slate-950 shadow-xs'
                           : 'bg-stone-100 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300 hover:bg-stone-200/80 dark:hover:bg-neutral-700'
@@ -644,7 +645,7 @@ export const LessonDetailPage: React.FC = () => {
                     ))}
                   </ol>
 
-                  <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3.5 text-base font-semibold text-emerald-900 dark:text-emerald-200 overflow-x-auto max-w-full min-w-0">
+                  <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3.5 text-left text-base font-semibold text-emerald-900 dark:text-emerald-200 leading-relaxed overflow-x-auto max-w-full min-w-0">
                     Final Answer: <MathInline text={ex.finalAnswer} />
                   </div>
                 </div>

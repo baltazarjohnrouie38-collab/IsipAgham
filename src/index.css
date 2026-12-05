@@ -687,6 +687,118 @@ textarea,
   }
 }
 
+@keyframes gizmo-float {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) rotate(-1.5deg) scale(1, 1);
+  }
+  25% {
+    transform: translate3d(0, -5px, 0) rotate(1deg) scale(0.99, 1.015);
+  }
+  50% {
+    transform: translate3d(0, -2px, 0) rotate(2.2deg) scale(1.015, 0.985);
+  }
+  75% {
+    transform: translate3d(0, -6px, 0) rotate(-0.8deg) scale(0.995, 1.01);
+  }
+}
+
+@keyframes gizmo-ear {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(5deg);
+  }
+  65% {
+    transform: rotate(-3.5deg);
+  }
+}
+
+@keyframes gizmo-paw {
+  0%, 100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  40% {
+    transform: rotate(-6deg) translateY(-1.5px);
+  }
+  75% {
+    transform: rotate(3deg) translateY(0.5px);
+  }
+}
+
+@keyframes gizmo-tuft {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes gizmo-bowtie {
+  0%, 100% {
+    transform: rotate(-1deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+
+@keyframes gizmo-pupil {
+  0%, 58%, 100% {
+    transform: translate(0px, 0px);
+  }
+  65%, 85% {
+    transform: translate(-1.1px, -0.6px);
+  }
+}
+
+@keyframes gizmo-eye-open-cycle {
+  0%, 72%, 88%, 100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  75%, 85% {
+    opacity: 0;
+    transform: scaleY(0.15);
+  }
+}
+
+@keyframes gizmo-eye-wink-cycle {
+  0%, 73%, 87%, 100% {
+    opacity: 0;
+    transform: scale(0.85) translateY(1px);
+  }
+  76%, 84% {
+    opacity: 1;
+    transform: scale(1) translateY(0px);
+  }
+}
+
+@keyframes gizmo-brow-wink {
+  0%, 72%, 88%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  76%, 84% {
+    transform: translateY(-2.2px) rotate(6deg);
+  }
+}
+
+@keyframes gizmo-sparkle {
+  0%, 73%, 91%, 100% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-25deg);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1.15) rotate(8deg);
+  }
+  86% {
+    opacity: 0.9;
+    transform: scale(0.95) rotate(22deg);
+  }
+}
+
 @keyframes ios-auth-seal {
   0% {
     opacity: 0.2;
@@ -893,6 +1005,83 @@ html.dark .ios-touch-ripple {
   animation: float-gentle 4.5s ease-in-out infinite;
 }
 
+.gizmo-mascot-float {
+  animation: gizmo-float 3.4s ease-in-out infinite;
+  transform-origin: 50% 65%;
+  filter: drop-shadow(0 8px 14px rgba(0, 122, 255, 0.18));
+}
+
+html.dark .gizmo-mascot-float {
+  filter: drop-shadow(0 8px 18px rgba(56, 189, 248, 0.24));
+}
+
+.gizmo-ear-swing {
+  animation: gizmo-ear 3.4s ease-in-out infinite;
+  transform-origin: 73px 34px;
+}
+
+.gizmo-paw-wave {
+  animation: gizmo-paw 2.8s ease-in-out infinite;
+  transform-origin: 43px 76px;
+}
+
+.gizmo-tuft-bob {
+  animation: gizmo-tuft 3.4s ease-in-out infinite;
+  transform-origin: 74px 18px;
+}
+
+.gizmo-bowtie-wiggle {
+  animation: gizmo-bowtie 2.6s ease-in-out infinite;
+  transform-origin: 51.5px 73px;
+}
+
+.gizmo-pupil-glance {
+  animation: gizmo-pupil 4.2s ease-in-out infinite;
+}
+
+.gizmo-eye-open {
+  animation: gizmo-eye-open-cycle 4.2s ease-in-out infinite;
+  transform-origin: 61.5px 38px;
+}
+
+.gizmo-eye-wink {
+  animation: gizmo-eye-wink-cycle 4.2s ease-in-out infinite;
+  transform-origin: 61.5px 38px;
+}
+
+.gizmo-brow-wink {
+  animation: gizmo-brow-wink 4.2s ease-in-out infinite;
+  transform-origin: 65px 25px;
+}
+
+.gizmo-sparkle {
+  animation: gizmo-sparkle 4.2s ease-out infinite;
+  transform-origin: 82px 20.5px;
+}
+
+.gizmo-is-winking .gizmo-eye-open {
+  animation: none;
+  opacity: 0;
+  transform: scaleY(0.15);
+}
+
+.gizmo-is-winking .gizmo-eye-wink {
+  animation: none;
+  opacity: 1;
+  transform: scale(1.06) translateY(0);
+}
+
+.gizmo-is-winking .gizmo-brow-wink {
+  animation: none;
+  transform: translateY(-2.4px) rotate(8deg);
+}
+
+.gizmo-is-winking .gizmo-sparkle {
+  animation: none;
+  opacity: 1;
+  transform: scale(1.12) rotate(12deg);
+}
+
 /* Zero-reflow click paw stamp */
 .paw-cursor-stamp {
   position: fixed;
@@ -1008,6 +1197,16 @@ html.dark .paw-cursor-stamp {
   .animate-enter,
   .animate-pop,
   .animate-float-gentle,
+  .gizmo-mascot-float,
+  .gizmo-ear-swing,
+  .gizmo-paw-wave,
+  .gizmo-tuft-bob,
+  .gizmo-bowtie-wiggle,
+  .gizmo-pupil-glance,
+  .gizmo-eye-open,
+  .gizmo-eye-wink,
+  .gizmo-brow-wink,
+  .gizmo-sparkle,
   .ios-app-open,
   .ios-launch-orb,
   .ios-launch-pulse,

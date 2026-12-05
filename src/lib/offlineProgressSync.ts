@@ -524,7 +524,7 @@ export async function queueOfflineStudySetFlashcards(
     kind: 'flashcard_review',
     payload: {
       setId,
-      flashcards: flashcards.slice(0, 30),
+      flashcards: flashcards.slice(0, 50),
     },
   });
 }

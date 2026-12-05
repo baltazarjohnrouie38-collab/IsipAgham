@@ -8,6 +8,8 @@ import {
   Image as ImageIcon,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
   X,
   XCircle,
 } from 'lucide-react';
@@ -34,7 +36,8 @@ import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { EquationKeyboard } from '../ui/EquationKeyboard';
-import { Input, Select, Textarea } from '../ui/Input';
+import { CourseDropdown, type CourseDropdownOption } from '../ui/CourseDropdown';
+import { Input, Textarea } from '../ui/Input';
 import { MathInline } from '../ui/MathText';
 
 interface QuizTabProps {
@@ -639,20 +642,23 @@ export const QuizTab: React.FC<QuizTabProps> = ({
     <div className="space-y-6">
       {/* Top Quiz Selector + New Full Quiz Toggle */}
       <Card className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="flex-1 max-w-md">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="w-full lg:flex-1 lg:max-w-md min-w-0">
             {activeSet ? (
-              <Select
+              <CourseDropdown
+                variant="field"
+                icon={<ClipboardCheck className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
                 label="Active Quiz"
                 value={activeSet.id}
-                onChange={(e) => onSelectSet(e.target.value)}
-              >
-                {studySets.map((set) => (
-                  <option key={set.id} value={set.id}>
-                    {set.title} ({set.quizQuestions.length} items · {set.course})
-                  </option>
-                ))}
-              </Select>
+                onChange={(val) => onSelectSet(val)}
+                options={studySets.map((set) => ({
+                  value: set.id,
+                  label: set.title,
+                  count: set.quizQuestions.length,
+                  badge: set.course,
+                  subtitle: `${set.quizQuestions.length} mixed test items`,
+                }))}
+              />
             ) : (
               <div>
                 <p className="text-sm font-bold text-slate-900 dark:text-neutral-100">
@@ -715,7 +721,7 @@ export const QuizTab: React.FC<QuizTabProps> = ({
               <span className="tabular-nums">
                 Progress: {answeredCount} of {questions.length} ({progressPct}%)
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setQuestionFilter('all')}
@@ -777,17 +783,21 @@ export const QuizTab: React.FC<QuizTabProps> = ({
               </div>
             </div>
 
-            <div className="w-full sm:w-52 shrink-0">
-              <Select
+            <div className="w-full sm:w-60 shrink-0">
+              <CourseDropdown
+                variant="field"
+                icon={<SlidersHorizontal className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
                 label="Quiz Length"
+                align="right"
                 value={String(questionCount)}
-                onChange={(e) => setQuestionCount(Number(e.target.value) as QuestionCountOption)}
-              >
-                <option value="15">15 Questions (Standard)</option>
-                <option value="25">25 Questions (Expanded)</option>
-                <option value="30">30 Questions (Full Quiz)</option>
-                <option value="40">40 Questions (Exam Mode)</option>
-              </Select>
+                onChange={(val) => setQuestionCount(Number(val) as QuestionCountOption)}
+                options={[
+                  { value: '15', label: '15 Questions', subtitle: 'Standard quick check' },
+                  { value: '25', label: '25 Questions', subtitle: 'Expanded topic coverage' },
+                  { value: '30', label: '30 Questions', subtitle: 'Full mixed assessment' },
+                  { value: '40', label: '40 Questions', subtitle: 'Comprehensive exam mode' },
+                ]}
+              />
             </div>
           </div>
 
@@ -850,17 +860,19 @@ export const QuizTab: React.FC<QuizTabProps> = ({
                   </Button>
                 </div>
               ) : (
-                <Select
+                <CourseDropdown
+                  variant="field"
+                  icon={<FileText className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
                   label="Choose Uploaded PDF / Document / Notes"
                   value={selectedMaterialId}
-                  onChange={(e) => setSelectedMaterialId(e.target.value)}
-                >
-                  {materials.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.title} ({m.sourceType.toUpperCase()} · {m.course})
-                    </option>
-                  ))}
-                </Select>
+                  onChange={(val) => setSelectedMaterialId(val)}
+                  options={materials.map((m) => ({
+                    value: m.id,
+                    label: m.title,
+                    badge: m.sourceType.toUpperCase(),
+                    subtitle: `${m.course} · Saved study material`,
+                  }))}
+                />
               )
             ) : (
               <>
@@ -875,15 +887,31 @@ export const QuizTab: React.FC<QuizTabProps> = ({
                       required
                     />
                   </div>
-                  <Select
+                  <CourseDropdown
+                    variant="field"
                     label="Course Tag"
                     value={uploadCourse}
-                    onChange={(e) => setUploadCourse(e.target.value as PhysicsCourse)}
-                  >
-                    <option value="Physics 1">Physics 1</option>
-                    <option value="Physics 2">Physics 2</option>
-                    <option value="Physics 3">Physics 3</option>
-                  </Select>
+                    onChange={(val) => setUploadCourse(val)}
+                    options={
+                      [
+                        {
+                          value: 'Physics 1',
+                          label: 'Physics 1',
+                          subtitle: 'Kinematics, Dynamics & SHM',
+                        },
+                        {
+                          value: 'Physics 2',
+                          label: 'Physics 2',
+                          subtitle: 'Gravity, Fluids & Thermodynamics',
+                        },
+                        {
+                          value: 'Physics 3',
+                          label: 'Physics 3',
+                          subtitle: 'Electricity & Electromagnetism',
+                        },
+                      ] as CourseDropdownOption<PhysicsCourse>[]
+                    }
+                  />
                 </div>
 
                 {sourceMode === 'file' ? (
@@ -1002,41 +1030,50 @@ export const QuizTab: React.FC<QuizTabProps> = ({
 
           <form onSubmit={handleSaveCustomQuestion} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Select
+              <CourseDropdown
+                variant="field"
+                icon={<Sparkles className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
                 label="Question Type"
                 value={newQType}
-                onChange={(e) => {
-                  const nextType = e.target.value as 'mcq' | 'true_false' | 'short_answer';
+                onChange={(val) => {
+                  const nextType = val as 'mcq' | 'true_false' | 'short_answer';
                   setNewQType(nextType);
                   setNewQCorrectIndex(0);
                   setActiveAddField('prompt');
                 }}
-              >
-                <option value="mcq">Multiple Choice</option>
-                <option value="true_false">True or False</option>
-                <option value="short_answer">Short Answer / Numerical</option>
-              </Select>
+                options={[
+                  { value: 'mcq', label: 'Multiple Choice', subtitle: '2 to 4 answer choices' },
+                  { value: 'true_false', label: 'True or False', subtitle: 'Concept verification statement' },
+                  { value: 'short_answer', label: 'Short Answer / Numerical', subtitle: 'Free-response or formula answer' },
+                ]}
+              />
               {newQType === 'mcq' && (
-                <Select
+                <CourseDropdown
+                  variant="field"
+                  icon={null}
                   label="Correct Option"
                   value={String(newQCorrectIndex)}
-                  onChange={(e) => setNewQCorrectIndex(Number(e.target.value))}
-                >
-                  <option value="0">Choice A</option>
-                  <option value="1">Choice B</option>
-                  <option value="2">Choice C</option>
-                  <option value="3">Choice D</option>
-                </Select>
+                  onChange={(val) => setNewQCorrectIndex(Number(val))}
+                  options={[
+                    { value: '0', label: 'Choice A', subtitle: 'First option is correct' },
+                    { value: '1', label: 'Choice B', subtitle: 'Second option is correct' },
+                    { value: '2', label: 'Choice C', subtitle: 'Third option is correct' },
+                    { value: '3', label: 'Choice D', subtitle: 'Fourth option is correct' },
+                  ]}
+                />
               )}
               {newQType === 'true_false' && (
-                <Select
+                <CourseDropdown
+                  variant="field"
+                  icon={null}
                   label="Correct Answer"
                   value={String(newQCorrectIndex)}
-                  onChange={(e) => setNewQCorrectIndex(Number(e.target.value))}
-                >
-                  <option value="0">True</option>
-                  <option value="1">False</option>
-                </Select>
+                  onChange={(val) => setNewQCorrectIndex(Number(val))}
+                  options={[
+                    { value: '0', label: 'True', subtitle: 'Statement is accurate' },
+                    { value: '1', label: 'False', subtitle: 'Statement is incorrect' },
+                  ]}
+                />
               )}
             </div>
 
@@ -1250,13 +1287,15 @@ export const QuizTab: React.FC<QuizTabProps> = ({
                           onClick={() =>
                             setChoiceAnswers((prev) => ({ ...prev, [q.id]: cIdx }))
                           }
-                          className={`w-full min-h-[46px] text-left px-4 py-3 rounded-xl border text-sm sm:text-base font-medium transition-colors flex items-center justify-between gap-3 cursor-pointer disabled:cursor-default ${borderStyle}`}
+                          className={`w-full min-h-[46px] text-left px-4 py-3 rounded-xl border text-sm sm:text-base font-medium transition-colors flex items-start sm:items-center justify-between gap-3 cursor-pointer disabled:cursor-default ${borderStyle}`}
                         >
-                          <span className="min-w-0 flex-1 text-slate-900 dark:text-neutral-100 break-words">
+                          <span className="min-w-0 flex-1 flex items-baseline gap-2 text-slate-900 dark:text-neutral-100 break-words leading-relaxed">
                             {kind !== 'true_false' && (
-                              <span className="font-bold mr-2">{letter}.</span>
+                              <span className="font-bold shrink-0">{letter}.</span>
                             )}
-                            <MathInline text={choice} />
+                            <span className="min-w-0 flex-1">
+                              <MathInline text={choice} />
+                            </span>
                           </span>
                           {submitted && isAnswer && (
                             <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
