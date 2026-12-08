@@ -341,6 +341,60 @@ function normalizeReviewerMarkdown(raw: string): string {
     })
     .join('\n');
 
+  // Expand single-line flattened Markdown tables or heading-jammed table rows
+  text = text
+    .split('\n')
+    .map((line) => {
+      const t = line.trim();
+      if (!t) return line;
+      const isPureDiv =
+        t.startsWith('|') &&
+        t.endsWith('|') &&
+        t
+          .slice(1, -1)
+          .split('|')
+          .every((c) => /^:?-{2,}:?$/.test(c.trim()));
+      if (isPureDiv) return line;
+      const divMatch = t.match(/\|(?:\s*:?-{2,}:?\s*\|){2,}/);
+      if (!divMatch) return line;
+
+      const mathTokens: string[] = [];
+      const maskedLine = t.replace(/(\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g, (m) => {
+        const tok = `\u0000M${mathTokens.length}\u0000`;
+        mathTokens.push(m);
+        return tok;
+      });
+      const firstPipe = maskedLine.indexOf('|');
+      const lead = firstPipe > 0 ? maskedLine.slice(0, firstPipe).trim() : '';
+      const rest = firstPipe > 0 ? maskedLine.slice(firstPipe).trim() : maskedLine;
+      const colCount = Math.max(
+        2,
+        divMatch[0]
+          .slice(1, -1)
+          .split('|')
+          .filter((c) => c.trim().length > 0).length
+      );
+      const chunks = rest.split(/\|[ \t]*\|/);
+      const out: string[] = [];
+      if (lead && !/^#{1,4}$/.test(lead)) out.push(lead);
+      let buf = '';
+      for (const chunk of chunks) {
+        const clean = chunk.replace(/^\|+/, '').replace(/\|+$/, '').trim();
+        if (!clean && !buf) continue;
+        buf = buf ? `${buf} | | ${clean}` : clean;
+        const cand = `| ${buf} |`;
+        if (cand.slice(1, -1).split('|').length >= colCount) {
+          out.push(cand);
+          buf = '';
+        }
+      }
+      if (buf) out.push(`| ${buf} |`);
+      return out
+        .join('\n')
+        .replace(/\u0000M(\d+)\u0000/g, (_m, idxStr: string) => mathTokens[Number(idxStr)] ?? '');
+    })
+    .join('\n');
+
   return text.replace(/\n{3,}/g, '\n\n').trim();
 }
 
@@ -402,7 +456,7 @@ export async function generateStudySetFromMaterial(params: {
 - Structure with clear ## lesson headers (e.g., "## L1: Topic Title", "## L2: Next Topic") and ### subheadings (e.g., "### Key Concepts", "### Comparison", "### Worked Example").
 - Put EACH bullet point on its own line starting with "- **Key Term:** concise explanation" (NEVER write multi-sentence walls of prose or jam multiple bullets onto one line).
 - For EVERY equation: put "Formula:" on its own line, followed on the NEXT line by a standalone single-line $$...$$ equation, followed by "Where:" on its own line and each variable on its OWN "• $symbol$ = meaning ($\\text{SI unit}$)" line.
-- Put "NOTE:" exam traps on their own line. Use clean Markdown tables ("| Property | Option A | Option B |") for comparisons.
+- Put "NOTE:" exam traps on their own line. For comparison tables, ALWAYS put the heading on its own line (e.g., "### Comparison Table") and EACH Markdown table row on its OWN separate newline (header row, separator row "| :--- | :--- | :--- |", and each data row — NEVER put a heading and table on the same line or join rows with "| |"). Ensure exact physics formulas (e.g., parallel $R_{\\text{eq}} = (1/R_1 + 1/R_2)^{-1}$).
 - Format Worked Examples with each label on its own line: "**Given:**", "**Formula:**", "**Step-by-step Solution:**", "**Final Answer:**".
 - End with "## ALL FORMULAS", placing each formula name on one line and its standalone single-line $$...$$ equation on the very next line.
 - Never split $$ across lines, never use \\[...\\] or \\begin{aligned}, and never wrap **bold** around $...$.`;

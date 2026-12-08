@@ -374,8 +374,10 @@ export const AppShell: React.FC = () => {
             </div>
             <div className="liquid-progress-track h-1.5 w-full overflow-hidden">
               <div
-                className="liquid-progress-fill h-full transition-all duration-300"
-                style={{ width: `${completedPct}%` }}
+                className={`liquid-progress-fill h-full w-full transition-transform duration-500 ease-out origin-left ${
+                  completedPct > 0 ? 'liquid-progress-animated' : ''
+                }`}
+                style={{ transform: `scaleX(${completedPct / 100})` }}
               />
             </div>
           </Link>

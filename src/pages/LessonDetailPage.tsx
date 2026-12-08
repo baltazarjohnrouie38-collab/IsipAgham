@@ -24,6 +24,7 @@ import {
   buildLessonStudyText,
   getLessonById,
   getNextLesson,
+  getPreviousLesson,
 } from '../data/lessons';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useSpeech } from '../hooks/useSpeech';
@@ -54,6 +55,7 @@ export const LessonDetailPage: React.FC = () => {
   } = useSpeech();
 
   const lesson = getLessonById(lessonId);
+  const previousLesson = lesson ? getPreviousLesson(lesson.id) : undefined;
   const nextLesson = lesson ? getNextLesson(lesson.id) : undefined;
 
   const [studySets, setStudySets] = useState<StudySet[]>([]);
@@ -77,6 +79,7 @@ export const LessonDetailPage: React.FC = () => {
     setShowAllExamples(false);
     setActionError(null);
     stop();
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, [lessonId]);
 
   useEffect(() => {
@@ -223,7 +226,7 @@ export const LessonDetailPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div key={lesson.id} className="space-y-6 max-w-4xl mx-auto animate-enter">
       {/* Breadcrumb + Completion Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
@@ -317,7 +320,7 @@ export const LessonDetailPage: React.FC = () => {
             </div>
 
             {standardsExpanded && (
-              <div className="pt-2.5 border-t border-stone-200/80 dark:border-neutral-800 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              <div className="animate-enter pt-2.5 border-t border-stone-200/80 dark:border-neutral-800 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                 <div className="space-y-1">
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
                     Content Standard ({lesson.depedAlignment.courseTitle})
@@ -609,7 +612,7 @@ export const LessonDetailPage: React.FC = () => {
               </div>
             )}
 
-            <div className="space-y-6">
+            <div key={showAllExamples ? 'all' : `ex-${activeExampleIdx}`} className="space-y-6 animate-enter">
               {visibleExamples.map(({ ex, idx }) => (
                 <div
                   key={idx}
@@ -767,7 +770,7 @@ export const LessonDetailPage: React.FC = () => {
 
                 {revealed && (
                   <div
-                    className={`rounded-xl p-3 text-sm leading-relaxed ${
+                    className={`animate-pop rounded-xl p-3 text-sm leading-relaxed ${
                       isRight
                         ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200'
                         : 'bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200'
@@ -821,41 +824,110 @@ export const LessonDetailPage: React.FC = () => {
       </Card>
 
       {/* Bottom Lesson Footer Navigation */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
-        <Button
-          variant={isCompleted ? 'outline' : 'secondary'}
-          data-sound="none"
-          className="w-full sm:w-auto"
-          icon={<CheckCircle2 className="h-4 w-4" />}
-          onClick={() => {
-            playUiSound(isCompleted ? 'click' : 'celebrate');
-            void toggleLessonCompleted(lesson.id).catch(() => undefined);
-          }}
-        >
-          {isCompleted ? 'Completed' : 'Mark Lesson Complete (+15 XP)'}
-        </Button>
+      <div className="space-y-4 pt-3 border-t border-stone-200/80 dark:border-neutral-800">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs font-medium text-slate-500 dark:text-neutral-400">
+            <span>{lesson.course}</span>
+            <span aria-hidden="true" className="mx-1.5">·</span>
+            <span>Lesson {lesson.code}</span>
+          </div>
 
-        {nextLesson ? (
-          <Link
-            to={`/lessons/${nextLesson.id}`}
+          <Button
+            variant={isCompleted ? 'outline' : 'secondary'}
+            data-sound="none"
             className="w-full sm:w-auto"
+            icon={<CheckCircle2 className="h-4 w-4" />}
             onClick={() => {
-              if (!isCompleted) {
-                void toggleLessonCompleted(lesson.id, true).catch(() => undefined);
-              }
+              playUiSound(isCompleted ? 'click' : 'celebrate');
+              void toggleLessonCompleted(lesson.id).catch(() => undefined);
             }}
           >
-            <Button fullWidth icon={<ArrowRight className="h-4 w-4" />}>
-              Next Lesson: {nextLesson.code}
-            </Button>
-          </Link>
-        ) : (
-          <Link to="/lessons" className="w-full sm:w-auto">
-            <Button fullWidth icon={<ArrowLeft className="h-4 w-4" />}>
-              Back to Curriculum
-            </Button>
-          </Link>
-        )}
+            {isCompleted ? 'Completed (+15 XP)' : 'Mark Lesson Complete (+15 XP)'}
+          </Button>
+        </div>
+
+        <nav aria-label="Lesson navigation" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {previousLesson ? (
+            <Link
+              to={`/lessons/${previousLesson.id}`}
+              className="group flex items-center gap-3 rounded-2xl border border-stone-200/90 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 px-4 py-3.5 text-left transition-all duration-150 hover:border-blue-500/70 hover:bg-blue-50/40 dark:hover:bg-sky-950/30 active:scale-[0.99] min-h-[60px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
+            >
+              <ArrowLeft
+                className="h-4 w-4 text-slate-500 dark:text-neutral-400 group-hover:text-blue-700 dark:group-hover:text-sky-400 group-hover:-translate-x-0.5 transition-all shrink-0"
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                  Previous Lesson
+                </p>
+                <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100 truncate">
+                  {previousLesson.code} · {previousLesson.title}
+                </p>
+              </div>
+            </Link>
+          ) : (
+            <Link
+              to="/lessons"
+              className="group flex items-center gap-3 rounded-2xl border border-stone-200/90 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 px-4 py-3.5 text-left transition-all duration-150 hover:border-blue-500/70 hover:bg-blue-50/40 dark:hover:bg-sky-950/30 active:scale-[0.99] min-h-[60px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
+            >
+              <ArrowLeft
+                className="h-4 w-4 text-slate-500 dark:text-neutral-400 group-hover:text-blue-700 dark:group-hover:text-sky-400 group-hover:-translate-x-0.5 transition-all shrink-0"
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                  Curriculum
+                </p>
+                <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100 truncate">
+                  Back to All Lessons
+                </p>
+              </div>
+            </Link>
+          )}
+
+          {nextLesson ? (
+            <Link
+              to={`/lessons/${nextLesson.id}`}
+              onClick={() => {
+                if (!isCompleted) {
+                  void toggleLessonCompleted(lesson.id, true).catch(() => undefined);
+                }
+              }}
+              className="group flex items-center justify-between gap-3 rounded-2xl bg-[#0066D6] hover:bg-[#0056B8] dark:bg-sky-500 dark:hover:bg-sky-400 px-4 py-3.5 text-left text-white dark:text-slate-950 shadow-xs transition-all duration-150 active:scale-[0.99] min-h-[60px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-blue-100 dark:text-slate-800">
+                  Next Lesson
+                </p>
+                <p className="text-sm font-semibold truncate">
+                  {nextLesson.code} · {nextLesson.title}
+                </p>
+              </div>
+              <ArrowRight
+                className="h-4 w-4 shrink-0 group-hover:translate-x-0.5 transition-transform"
+                aria-hidden="true"
+              />
+            </Link>
+          ) : (
+            <Link
+              to="/lessons"
+              className="group flex items-center justify-between gap-3 rounded-2xl bg-[#0066D6] hover:bg-[#0056B8] dark:bg-sky-500 dark:hover:bg-sky-400 px-4 py-3.5 text-left text-white dark:text-slate-950 shadow-xs transition-all duration-150 active:scale-[0.99] min-h-[60px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-blue-100 dark:text-slate-800">
+                  Completed Curriculum
+                </p>
+                <p className="text-sm font-semibold truncate">
+                  Back to All Lessons
+                </p>
+              </div>
+              <ArrowRight
+                className="h-4 w-4 shrink-0 group-hover:translate-x-0.5 transition-transform"
+                aria-hidden="true"
+              />
+            </Link>
+          )}
+        </nav>
       </div>
     </div>
   );

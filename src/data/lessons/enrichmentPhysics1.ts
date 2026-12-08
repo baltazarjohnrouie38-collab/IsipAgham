@@ -924,7 +924,7 @@ export const ENRICHMENT_PHYSICS_1: Record<string, LessonDepedEnrichment> = {
           'A $5.0\\text{ kg}$ crate slides down a frictionless $30^\\circ$ loading ramp. Find the normal force $N$ and down-ramp acceleration $a$ ($g = 9.8\\text{ m/s}^2$).',
         solutionSteps: [
           'Perpendicular to ramp: $N = mg\\cos 30^\\circ = 5.0(9.8)(0.866) = 42.4\\text{ N}$.',
-          'Parallel to ramp: $mgsin 30^\\circ = ma \\implies a = g\\sin 30^\\circ = 9.8(0.50) = 4.9\\text{ m/s}^2$.',
+          'Parallel to ramp: $mg\\sin 30^\\circ = ma \\implies a = g\\sin 30^\\circ = 9.8(0.50) = 4.9\\text{ m/s}^2$.',
         ],
         finalAnswer: '$N = 42.4\\text{ N}$, $a = 4.9\\text{ m/s}^2$ down-ramp',
       },

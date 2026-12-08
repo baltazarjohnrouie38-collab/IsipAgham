@@ -40,7 +40,7 @@ export const KatexNode: React.FC<KatexNodeProps> = ({ expr, displayMode = false 
       className={
         displayMode
           ? 'block my-2.5 max-w-full overflow-x-auto overflow-y-hidden no-scrollbar py-1 text-center'
-          : 'inline-block align-baseline mx-0.5 max-w-full overflow-x-auto overflow-y-hidden no-scrollbar'
+          : 'inline align-baseline mx-0.5'
       }
     />
   );
@@ -246,8 +246,108 @@ export function renderBoldText(text: string): React.ReactNode[] {
   });
 }
 
+export function expandFlattenedMarkdownTables(raw: string): string {
+  const mathTokens: string[] = [];
+  const masked = raw.replace(/(\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g, (match) => {
+    const token = `\u0000MATH${mathTokens.length}\u0000`;
+    mathTokens.push(match);
+    return token;
+  });
+
+  const inputLines = masked.split('\n');
+  const outputLines: string[] = [];
+
+  const splitLeadFromPipe = (line: string): { lead: string; rest: string } => {
+    const firstPipe = line.indexOf('|');
+    if (firstPipe <= 0) return { lead: '', rest: line.trim() };
+    return {
+      lead: line.slice(0, firstPipe).trim(),
+      rest: line.slice(firstPipe).trim(),
+    };
+  };
+
+  for (let i = 0; i < inputLines.length; i += 1) {
+    const line = inputLines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      outputLines.push(line);
+      continue;
+    }
+
+    // Case 1: Single-line flattened table containing divider (e.g. "### Comparison Table | A | B | | :--- | :--- | | 1 | 2 |")
+    const divMatch = !isMarkdownTableDivider(trimmed)
+      ? trimmed.match(/\|(?:\s*:?-{2,}:?\s*\|){2,}/) ||
+        trimmed.match(/\|[ \t]*:?-{2,}:?[ \t]*\|[ \t]*:?-{2,}:?[ \t]*\|/)
+      : null;
+
+    if (divMatch) {
+      const colCount = Math.max(
+        2,
+        divMatch[0]
+          .slice(1, -1)
+          .split('|')
+          .filter((c) => c.trim().length > 0).length
+      );
+      const { lead, rest } = splitLeadFromPipe(trimmed);
+      const rawChunks = rest.split(/\|[ \t]*\|/);
+      const firstCellList = rawChunks[0]
+        ? parseMarkdownTableCells(
+            `| ${rawChunks[0].replace(/^\|+/, '').replace(/\|+$/, '').trim()} |`
+          )
+        : [];
+
+      if (lead && !/^#{1,4}$/.test(lead)) {
+        outputLines.push(lead);
+      } else if (firstCellList.length === colCount + 1) {
+        const prefixHashes = /^#{1,4}$/.test(lead) ? `${lead} ` : '### ';
+        outputLines.push(`${prefixHashes}${firstCellList[0]}`);
+        rawChunks[0] = `| ${firstCellList.slice(1).join(' | ')} |`;
+      }
+
+      let buf = '';
+      for (const chunk of rawChunks) {
+        const cleanChunk = chunk.replace(/^\|+/, '').replace(/\|+$/, '').trim();
+        if (!cleanChunk && !buf) continue;
+        buf = buf ? `${buf} | | ${cleanChunk}` : cleanChunk;
+        const candidate = `| ${buf} |`;
+        if (parseMarkdownTableCells(candidate).length >= colCount) {
+          outputLines.push(candidate);
+          buf = '';
+        }
+      }
+      if (buf) {
+        outputLines.push(`| ${buf} |`);
+      }
+      continue;
+    }
+
+    // Case 2: Multi-line table whose header row had a heading or label jammed before the first '|'
+    if (
+      i + 1 < inputLines.length &&
+      isMarkdownTableDivider(inputLines[i + 1]) &&
+      !isMarkdownTableRow(trimmed) &&
+      trimmed.includes('|')
+    ) {
+      const { lead, rest } = splitLeadFromPipe(trimmed);
+      if (lead && rest.endsWith('|')) {
+        outputLines.push(lead);
+        outputLines.push(rest);
+        continue;
+      }
+    }
+
+    outputLines.push(line);
+  }
+
+  return outputLines
+    .join('\n')
+    .replace(/\u0000MATH(\d+)\u0000/g, (_m, idxStr: string) => mathTokens[Number(idxStr)] ?? '');
+}
+
 export function preprocessMarkdownMath(raw: string): string {
-  return raw
+  const expanded = expandFlattenedMarkdownTables(raw);
+  return expanded
     .replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => {
       const compact = inner.replace(/\s*\n\s*/g, ' ').trim();
       return `\n$$${compact}$$\n`;
@@ -340,28 +440,33 @@ export const MathText: React.FC<MathTextProps> = ({
       elements.push(
         <div
           key={`tbl-${i}`}
-          className="my-2.5 w-full max-w-full overflow-x-auto rounded-xl border border-stone-200/90 dark:border-neutral-800 bg-white/75 dark:bg-neutral-950/60"
+          className="my-2.5 w-full max-w-full overflow-x-auto rounded-xl border border-stone-200/90 dark:border-neutral-800 bg-white dark:bg-neutral-950/75"
         >
           <table className="w-full min-w-[340px] border-collapse text-left text-xs sm:text-sm">
             <thead>
-              <tr className="bg-blue-50/90 dark:bg-sky-950/60 border-b border-stone-200 dark:border-neutral-800">
+              <tr className="bg-blue-50/90 dark:bg-sky-950/65 border-b border-stone-200 dark:border-neutral-800">
                 {headers.map((head, hIdx) => (
                   <th
                     key={hIdx}
-                    className="px-3 py-2 font-display font-bold text-slate-950 dark:text-white whitespace-nowrap"
+                    className="px-3.5 py-2.5 font-display font-bold text-slate-950 dark:text-white border-r last:border-r-0 border-stone-200/80 dark:border-neutral-800"
                   >
                     <MathInline text={head} />
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-200/80 dark:divide-neutral-800">
+            <tbody className="divide-y divide-stone-200/75 dark:divide-neutral-800/90">
               {rows.map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-stone-50/70 dark:hover:bg-white/[0.02]">
+                <tr
+                  key={rIdx}
+                  className="odd:bg-white even:bg-stone-50/55 dark:odd:bg-transparent dark:even:bg-white/[0.02]"
+                >
                   {headers.map((_, cIdx) => (
                     <td
                       key={cIdx}
-                      className="px-3 py-2 text-slate-800 dark:text-neutral-200 align-top"
+                      className={`px-3.5 py-2.5 text-slate-800 dark:text-neutral-200 align-top border-r last:border-r-0 border-stone-200/65 dark:border-neutral-800/80 leading-relaxed ${
+                        cIdx === 0 ? 'font-semibold text-slate-950 dark:text-white' : ''
+                      }`}
                     >
                       <MathInline text={row[cIdx] || ''} />
                     </td>

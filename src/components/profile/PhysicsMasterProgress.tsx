@@ -160,12 +160,14 @@ export const PhysicsMasterProgress: React.FC<PhysicsMasterProgressProps> = ({ pr
           className="relative h-3.5 w-full rounded-full bg-stone-200/90 dark:bg-neutral-800 overflow-hidden"
         >
           <div
-            className={`h-full rounded-full transition-[width] duration-500 ease-out ${
+            className={`relative overflow-hidden h-full w-full rounded-full transition-transform duration-500 ease-out origin-left ${
+              barPct > 0 ? 'liquid-progress-animated' : ''
+            } ${
               allMasterUnlocked
                 ? 'bg-gradient-to-r from-emerald-500 to-teal-500'
                 : 'bg-gradient-to-r from-blue-600 via-[#007AFF] to-sky-500'
             }`}
-            style={{ width: `${barPct}%` }}
+            style={{ transform: `scaleX(${barPct / 100})` }}
           />
         </div>
 
@@ -210,12 +212,14 @@ export const PhysicsMasterProgress: React.FC<PhysicsMasterProgressProps> = ({ pr
               </div>
               <div className="h-1.5 w-full rounded-full bg-stone-200/80 dark:bg-neutral-800 overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-[width] duration-300 ${
+                  className={`relative overflow-hidden h-full w-full rounded-full transition-transform duration-500 ease-out origin-left ${
+                    tier.pct > 0 ? 'liquid-progress-animated' : ''
+                  } ${
                     tier.unlocked
                       ? 'bg-emerald-500 dark:bg-emerald-400'
                       : 'bg-blue-600 dark:bg-sky-500'
                   }`}
-                  style={{ width: `${tier.pct}%` }}
+                  style={{ transform: `scaleX(${tier.pct / 100})` }}
                 />
               </div>
               <p className="text-[11px] text-slate-500 dark:text-neutral-400 tabular-nums truncate">

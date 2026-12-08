@@ -458,11 +458,64 @@ textarea,
   }
 
   .liquid-progress-fill {
+    position: relative;
+    overflow: hidden;
     background: linear-gradient(90deg, #38bdf8 0%, #007aff 55%, #4f46e5 100%);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.55),
       0 0 10px rgba(0, 122, 255, 0.35);
     border-radius: 9999px;
+  }
+
+  .liquid-progress-animated::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.52) 48%,
+      transparent 100%
+    );
+    transform: translate3d(-100%, 0, 0);
+    animation: ios-progress-flow 1.25s var(--ease-out-expo) infinite;
+    will-change: transform;
+  }
+
+  .ios-skeleton-shimmer {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(
+      105deg,
+      rgba(255, 255, 255, 0.55) 0%,
+      rgba(255, 255, 255, 0.55) 38%,
+      rgba(255, 255, 255, 0.92) 50%,
+      rgba(255, 255, 255, 0.55) 62%,
+      rgba(255, 255, 255, 0.55) 100%
+    );
+    background-size: 220% 100%;
+    animation: ios-skeleton-wave 1.15s linear infinite;
+  }
+
+  html.dark .ios-skeleton-shimmer {
+    background: linear-gradient(
+      105deg,
+      rgba(255, 255, 255, 0.06) 0%,
+      rgba(255, 255, 255, 0.06) 38%,
+      rgba(148, 163, 184, 0.2) 50%,
+      rgba(255, 255, 255, 0.06) 62%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    background-size: 220% 100%;
+  }
+
+  .ios-speed-runner {
+    width: 42%;
+    height: 100%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, transparent 0%, #38bdf8 30%, #007aff 75%, #818cf8 100%);
+    animation: ios-speed-sweep 0.95s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    will-change: transform;
   }
 }
 
@@ -869,13 +922,74 @@ html.dark .ios-touch-ripple {
   box-shadow: inset 0 0 0 1px rgba(147, 197, 253, 0.35);
 }
 
-/* Routine transitions stay crisp (<= 130ms) */
+@keyframes ios-skeleton-wave {
+  0% {
+    background-position: 180% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+@keyframes ios-speed-sweep {
+  0% {
+    transform: translate3d(-110%, 0, 0) scaleX(0.7);
+  }
+  50% {
+    transform: translate3d(70%, 0, 0) scaleX(1.15);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) scaleX(0.8);
+  }
+}
+
+@keyframes ios-progress-flow {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+  }
+  100% {
+    transform: translate3d(140%, 0, 0);
+  }
+}
+
+@keyframes ios-stagger-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Routine transitions stay crisp (<= 180ms) */
 .animate-enter {
-  animation: enter-up 110ms var(--ease-out-expo) both;
+  animation: enter-up 140ms var(--ease-out-expo) both;
 }
 
 .animate-pop {
-  animation: pop-in 100ms var(--ease-spring-ios) both;
+  animation: pop-in 140ms var(--ease-spring-ios) both;
+}
+
+.ios-stagger-item {
+  animation: ios-stagger-enter 220ms var(--ease-out-expo) both;
+  animation-delay: calc(min(var(--stagger-index, 0), 10) * 28ms);
+}
+
+.ios-interactive-card {
+  transition:
+    transform 180ms var(--ease-out-expo),
+    box-shadow 180ms var(--ease-out-expo),
+    border-color 180ms var(--ease-out-expo);
+}
+
+.ios-interactive-card:hover {
+  transform: translate3d(0, -2px, 0);
+}
+
+.ios-interactive-card:active {
+  transform: scale(0.988);
 }
 
 .animate-float-gentle {
@@ -1022,8 +1136,19 @@ html.dark .physics-click-pulse {
   .ios-card-spring,
   .ios-workspace-enter,
   .ios-island-enter,
+  .ios-skeleton-shimmer,
+  .ios-speed-runner,
+  .liquid-progress-animated::after,
+  .ios-stagger-item,
   .liquid-lens-active {
     animation: none !important;
+  }
+
+  .ios-interactive-card,
+  .ios-interactive-card:hover,
+  .ios-interactive-card:active {
+    transform: none !important;
+    transition: none !important;
   }
 
   .ios-touch-ripple {

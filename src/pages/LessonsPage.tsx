@@ -262,11 +262,13 @@ export const LessonsPage: React.FC = () => {
       </div>
 
       {hubTab === 'formulas' ? (
-        <QuickFormulasView
-          initialCourse={courseFilter === 'All' ? 'all' : courseFilter}
-        />
+        <div key="formulas-tab" className="animate-enter">
+          <QuickFormulasView
+            initialCourse={courseFilter === 'All' ? 'all' : courseFilter}
+          />
+        </div>
       ) : (
-        <div className="space-y-6">
+        <div key="lessons-tab" className="space-y-6 animate-enter">
           {/* Quick-Jump Search Combobox */}
           <div ref={searchBoxRef} className="relative w-full">
             <Search
@@ -383,7 +385,7 @@ export const LessonsPage: React.FC = () => {
 
           {/* 3 Clean IsipAgham Course Mastery Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-            {COURSES_META.map((meta) => {
+            {COURSES_META.map((meta, idx) => {
               const allInCourse = getLessonsByCourse(meta.course);
               const doneInCourse = allInCourse.filter((l) =>
                 completedSet.has(l.id)
@@ -400,10 +402,11 @@ export const LessonsPage: React.FC = () => {
                   onClick={() =>
                     selectCourse(isSelected ? 'All' : meta.course)
                   }
-                  className={`apple-surface rounded-[22px] p-5 text-left transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                  style={{ '--stagger-index': idx } as React.CSSProperties}
+                  className={`ios-stagger-item ios-interactive-card apple-surface rounded-[22px] p-5 text-left cursor-pointer flex flex-col justify-between gap-3 ${
                     isSelected
                       ? 'ring-2 ring-[#007AFF] dark:ring-sky-400 bg-white/95 dark:bg-slate-900/80'
-                      : 'hover:-translate-y-0.5'
+                      : ''
                   }`}
                 >
                   <div className="space-y-1.5">
@@ -425,8 +428,10 @@ export const LessonsPage: React.FC = () => {
 
                   <div className="h-2 w-full rounded-full bg-stone-200/80 dark:bg-neutral-800 overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${COURSE_BAR_COLOR[meta.course]}`}
-                      style={{ width: `${pctCourse}%` }}
+                      className={`h-full w-full rounded-full transition-transform duration-500 ease-out origin-left ${
+                        pctCourse > 0 ? 'liquid-progress-animated' : ''
+                      } ${COURSE_BAR_COLOR[meta.course]}`}
+                      style={{ transform: `scaleX(${pctCourse / 100})` }}
                     />
                   </div>
                 </button>

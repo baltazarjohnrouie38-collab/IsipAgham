@@ -71,6 +71,12 @@ export function getLessonsByCourse(course: PhysicsCourse): BuiltInLesson[] {
   return ALL_LESSONS.filter((l) => l.course === course);
 }
 
+export function getPreviousLesson(currentId: string): BuiltInLesson | undefined {
+  const idx = ALL_LESSONS.findIndex((l) => l.id === currentId);
+  if (idx <= 0) return undefined;
+  return ALL_LESSONS[idx - 1];
+}
+
 export function getNextLesson(currentId: string): BuiltInLesson | undefined {
   const idx = ALL_LESSONS.findIndex((l) => l.id === currentId);
   if (idx === -1 || idx + 1 >= ALL_LESSONS.length) return undefined;

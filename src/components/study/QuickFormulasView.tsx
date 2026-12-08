@@ -534,7 +534,7 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
         </button>
 
         {showConstants && (
-          <div className="border-t border-slate-900/10 dark:border-white/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:gap-px bg-slate-900/5 dark:bg-white/10">
+          <div className="animate-enter border-t border-slate-900/10 dark:border-white/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:gap-px bg-slate-900/5 dark:bg-white/10">
             {PHYSICS_CONSTANTS.map((item) => {
               const constKey = `const-${item.copyText}`;
               const isCopied = copiedId === constKey;
@@ -596,8 +596,12 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
 
       {/* Categorized Topic Sections */}
       <div className={compact ? 'space-y-5' : 'space-y-7'}>
-        {visibleGroups.map((group) => (
-          <section key={group.id} className="space-y-2.5">
+        {visibleGroups.map((group, gIdx) => (
+          <section
+            key={group.id}
+            style={{ '--stagger-index': gIdx } as React.CSSProperties}
+            className="ios-stagger-item space-y-2.5"
+          >
             <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 px-0.5">
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#007AFF] dark:text-sky-400">

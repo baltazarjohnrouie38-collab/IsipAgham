@@ -3,6 +3,7 @@ import { BookOpen } from 'lucide-react';
 import {
   KatexNode,
   MathInline,
+  expandFlattenedMarkdownTables,
   isMarkdownTableDivider,
   isMarkdownTableRow,
   parseMarkdownTableCells,
@@ -42,6 +43,13 @@ const STEP_LABEL_RE =
 const CALLOUT_RE =
   /^(?:[-*•]\s+)?(?:\*\*)?(NOTE|TIP|EXAM\s+TRAP|IMPORTANT)(?:\*\*)?:(?:\*\*)?(?:\s+(.*))?$/i;
 
+function mapNonTableLines(input: string, fn: (line: string) => string): string {
+  return input
+    .split('\n')
+    .map((line) => (isMarkdownTableRow(line) || isMarkdownTableDivider(line) ? line : fn(line)))
+    .join('\n');
+}
+
 function normalizeReviewerContent(raw: string): string {
   let text = String(raw || '')
     .replace(/\r\n/g, '\n')
@@ -51,29 +59,29 @@ function normalizeReviewerContent(raw: string): string {
       '\n'
     );
 
-  // Normalize "**Label**:" into "**Label:**" and split jammed inline labels onto separate lines
+  // Expand flattened or heading-jammed Markdown tables before running prose/bullet splitters
+  text = expandFlattenedMarkdownTables(text);
+
+  // Normalize "**Label**:" into "**Label:**" and split jammed inline labels onto separate lines (skip table rows)
   text = text.replace(
     /\*\*((?:Worked\s+Examples?|Real-Life\s+Examples?|Examples?|Given|Formula|Equation|Step-by-step\s+Solution|Solution|Final\s+Answer|Where|NOTE|TIP|EXAM\s+TRAP|IMPORTANT))\*\*:/gi,
     '**$1:**'
   );
-  text = text.replace(
-    /[ \t]+(?=(?:\*\*)?(?:Worked\s+Examples?|Real-Life\s+Examples?|Examples?|Given|Formula|Equation|Step-by-step\s+Solution|Solution|Final\s+Answer|Where|NOTE|TIP|EXAM\s+TRAP|IMPORTANT|Step\s+\d+)(?:\*\*)?:)/gi,
-    '\n'
+  text = mapNonTableLines(text, (line) =>
+    line
+      .replace(
+        /[ \t]+(?=(?:\*\*)?(?:Worked\s+Examples?|Real-Life\s+Examples?|Examples?|Given|Formula|Equation|Step-by-step\s+Solution|Solution|Final\s+Answer|Where|NOTE|TIP|EXAM\s+TRAP|IMPORTANT|Step\s+\d+)(?:\*\*)?:)/gi,
+        '\n'
+      )
+      // Split inline markdown headings jammed onto the end of another line (e.g. "Law ### Key Concepts")
+      .replace(/([^\n#])[ \t]+(#{2,4}[ \t]+(?=[A-Za-z0-9*$\\]))/g, '$1\n\n$2')
+      // Split jammed inline bullet symbols (• or →) onto separate lines
+      .replace(/([^\n])[ \t]+([•→])[ \t]+/g, '$1\n$2 ')
+      .replace(/(:)[ \t]+([-•])[ \t]+/g, '$1\n$2 ')
+      .replace(/([^\n])[ \t]+(-[ \t]+\*\*[^*\n]{2,60}?\*\*:?)/g, '$1\n$2')
+      // Split jammed numbered list steps after punctuation without breaking decimals like 9.8
+      .replace(/([^\n0-9][.!?;:])[ \t]+(?=\d{1,2}[.)][ \t]+(?:\*\*)?[A-Z$\\])/g, '$1\n')
   );
-
-  // Split inline markdown headings jammed onto the end of another line (e.g. "Law ### Key Concepts")
-  text = text.replace(
-    /([^\n#])[ \t]+(#{2,4}[ \t]+(?=[A-Za-z0-9*$\\]))/g,
-    '$1\n\n$2'
-  );
-
-  // Split jammed inline bullet symbols (• or →) onto separate lines
-  text = text.replace(/([^\n])[ \t]+([•→])[ \t]+/g, '$1\n$2 ');
-  text = text.replace(/(:)[ \t]+([-•])[ \t]+/g, '$1\n$2 ');
-  text = text.replace(/([^\n])[ \t]+(-[ \t]+\*\*[^*\n]{2,60}?\*\*:?)/g, '$1\n$2');
-
-  // Split jammed numbered list steps after punctuation without breaking decimals like 9.8
-  text = text.replace(/([^\n0-9][.!?;:])[ \t]+(?=\d{1,2}[.)][ \t]+(?:\*\*)?[A-Z$\\])/g, '$1\n');
 
   // Isolate inline "Formula: $$...$$" onto two clean lines
   text = text.replace(

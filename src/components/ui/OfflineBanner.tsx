@@ -14,6 +14,7 @@ import {
   downloadAllLessonsForOffline,
   formatCachedBytes,
   formatCachedTimestamp,
+  formatDownloadSpeed,
   subscribeOfflineCacheStatus,
   type OfflineCacheSnapshot,
 } from '../../lib/offlineLessonsCache';
@@ -22,6 +23,7 @@ import {
   type OfflineSyncStatus,
 } from '../../lib/offlineProgressSync';
 import { ALL_LESSONS } from '../../data/lessons';
+import { PHYSICS_CONSTANTS } from '../../data/formulas';
 import { Button } from './Button';
 
 interface OfflineBannerProps {
@@ -140,19 +142,26 @@ export const OfflineBanner: React.FC<OfflineBannerProps> = ({
         </div>
 
         {isDownloading && (
-          <div className="space-y-1.5" aria-live="polite">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
+          <div className="space-y-1.5 animate-enter" aria-live="polite">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
               <span>
                 Saving {progress?.currentCourse || 'Physics'} lessons locally…
               </span>
-              <span>
-                {progress?.downloadedCount ?? 0}/{totalCount} ({progress?.percent ?? 0}%)
+              <span className="inline-flex items-center gap-2">
+                {progress?.bytesPerSec ? (
+                  <span className="text-[#007AFF] dark:text-sky-400">
+                    {formatDownloadSpeed(progress.bytesPerSec)}
+                  </span>
+                ) : null}
+                <span>
+                  {progress?.downloadedCount ?? 0}/{totalCount} ({progress?.percent ?? 0}%)
+                </span>
               </span>
             </div>
             <div className="liquid-progress-track h-2 w-full overflow-hidden">
               <div
-                className="liquid-progress-fill h-full transition-all duration-200"
-                style={{ width: `${progress?.percent ?? 0}%` }}
+                className="liquid-progress-fill liquid-progress-animated h-full w-full transition-transform duration-200 ease-out origin-left"
+                style={{ transform: `scaleX(${Math.max(0.03, (progress?.percent ?? 0) / 100)})` }}
               />
             </div>
           </div>
@@ -178,7 +187,7 @@ export const OfflineBanner: React.FC<OfflineBannerProps> = ({
               Equations &amp; Tools
             </p>
             <p className="text-slate-600 dark:text-slate-400 tabular-nums">
-              {summary?.formulasCount ?? 66} formulas · {summary?.constantsCount ?? 6} constants · Calculator
+              {summary?.formulasCount ?? ALL_LESSONS.length} formulas · {summary?.constantsCount ?? PHYSICS_CONSTANTS.length} constants · Calculator
             </p>
           </div>
           <div className="space-y-0.5">
@@ -247,7 +256,9 @@ export const OfflineBanner: React.FC<OfflineBannerProps> = ({
             )}
             <span className="truncate tabular-nums">
               {isDownloading
-                ? `Downloading offline lessons… ${progress?.downloadedCount ?? 0}/${totalCount} (${progress?.percent ?? 0}%)`
+                ? `Downloading offline lessons… ${progress?.downloadedCount ?? 0}/${totalCount} (${progress?.percent ?? 0}%)${
+                    progress?.bytesPerSec ? ` · ${formatDownloadSpeed(progress.bytesPerSec)}` : ''
+                  }`
                 : packComplete
                   ? `Offline Mode · All ${totalCount} lessons & formulas cached${
                       syncStatus.pendingCount > 0
@@ -310,14 +321,14 @@ export const OfflineBanner: React.FC<OfflineBannerProps> = ({
         {isDownloading && (
           <div className="h-1.5 w-full rounded-full bg-white/25 overflow-hidden">
             <div
-              className="h-full bg-white transition-all duration-200 rounded-full"
-              style={{ width: `${progress?.percent ?? 0}%` }}
+              className="h-full w-full bg-white transition-transform duration-200 ease-out origin-left rounded-full liquid-progress-animated"
+              style={{ transform: `scaleX(${Math.max(0.03, (progress?.percent ?? 0) / 100)})` }}
             />
           </div>
         )}
 
         {detailsOpen && (
-          <div className="rounded-2xl bg-black/15 border border-white/15 px-3.5 py-2.5 text-xs grid grid-cols-1 sm:grid-cols-3 gap-2 text-left">
+          <div className="animate-enter rounded-2xl bg-black/15 border border-white/15 px-3.5 py-2.5 text-xs grid grid-cols-1 sm:grid-cols-3 gap-2 text-left">
             <div className="space-y-0.5">
               <p className="font-bold text-white/95">
                 Lessons Cached ({cachedCount}/{totalCount})
@@ -327,7 +338,7 @@ export const OfflineBanner: React.FC<OfflineBannerProps> = ({
             <div className="space-y-0.5">
               <p className="font-bold text-white/95">Equations &amp; App Shell</p>
               <p className="text-white/85 tabular-nums">
-                {summary?.formulasCount ?? 66} formulas · {summary?.constantsCount ?? 6} constants ·{' '}
+                {summary?.formulasCount ?? ALL_LESSONS.length} formulas · {summary?.constantsCount ?? PHYSICS_CONSTANTS.length} constants ·{' '}
                 {summary?.routesWarmed ? 'Offline routes ready' : 'Core shell cached'}
               </p>
             </div>

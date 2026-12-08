@@ -41,6 +41,8 @@ export interface OfflineDownloadProgress {
   totalCount: number;
   percent: number;
   currentCourse: PhysicsCourse | null;
+  bytesPerSec: number;
+  lessonsPerSec: number;
   error: string | null;
 }
 
@@ -120,6 +122,8 @@ let currentSnapshot: OfflineCacheSnapshot = {
     totalCount: ALL_LESSONS.length,
     percent: 0,
     currentCourse: null,
+    bytesPerSec: 0,
+    lessonsPerSec: 0,
     error: null,
   },
 };
@@ -384,6 +388,8 @@ export async function downloadAllLessonsForOffline(): Promise<OfflineCacheSummar
 
   activeDownloadPromise = (async () => {
     const total = ALL_LESSONS.length;
+    const downloadStartedAt =
+      typeof performance !== 'undefined' ? performance.now() : Date.now();
     currentSnapshot = {
       ...currentSnapshot,
       progress: {
@@ -392,6 +398,8 @@ export async function downloadAllLessonsForOffline(): Promise<OfflineCacheSummar
         totalCount: total,
         percent: 0,
         currentCourse: ALL_LESSONS[0]?.course || 'Physics 1',
+        bytesPerSec: 0,
+        lessonsPerSec: 0,
         error: null,
       },
     };
@@ -503,6 +511,9 @@ export async function downloadAllLessonsForOffline(): Promise<OfflineCacheSummar
 
         const doneCount = Math.min(total, i + slice.length);
         const lastCourse = slice[slice.length - 1]?.course || null;
+        const nowMs =
+          typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const elapsedSec = Math.max(0.05, (nowMs - downloadStartedAt) / 1000);
         currentSnapshot = {
           ...currentSnapshot,
           progress: {
@@ -511,12 +522,14 @@ export async function downloadAllLessonsForOffline(): Promise<OfflineCacheSummar
             totalCount: total,
             percent: Math.round((doneCount / total) * 100),
             currentCourse: lastCourse,
+            bytesPerSec: Math.round(totalBytes / elapsedSec),
+            lessonsPerSec: Math.round(doneCount / elapsedSec),
             error: null,
           },
         };
         emitSnapshot();
 
-        // Yield to main thread so progress updates paint smoothly
+        // Yield to main thread so progress & speed updates paint smoothly
         await new Promise<void>((resolve) => {
           window.setTimeout(resolve, 25);
         });
@@ -544,6 +557,8 @@ export async function downloadAllLessonsForOffline(): Promise<OfflineCacheSummar
           totalCount: total,
           percent: 100,
           currentCourse: null,
+          bytesPerSec: 0,
+          lessonsPerSec: 0,
           error: null,
         },
       };
@@ -595,6 +610,13 @@ export function formatCachedBytes(bytes: number): string {
   const kb = bytes / 1024;
   if (kb < 1024) return `${Math.round(kb)} KB`;
   return `${(kb / 1024).toFixed(1)} MB`;
+}
+
+export function formatDownloadSpeed(bytesPerSec: number): string {
+  if (!bytesPerSec || bytesPerSec <= 0) return '';
+  const kb = bytesPerSec / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB/s`;
+  return `${(kb / 1024).toFixed(1)} MB/s`;
 }
 
 export function formatCachedTimestamp(ms: number | null): string {

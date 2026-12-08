@@ -300,7 +300,7 @@ export const HomePage: React.FC = () => {
   return (
     <div className="space-y-6 sm:space-y-7">
       {/* 1. Centered Peabody Prompt Hero */}
-      <section className="relative pt-2 sm:pt-4 pb-1 space-y-5 sm:space-y-6">
+      <section className="relative pt-2 sm:pt-4 pb-1 space-y-5 sm:space-y-6 animate-enter">
         <div className="flex items-center justify-center gap-3.5 sm:gap-4 max-w-2xl mx-auto">
           <button
             type="button"
@@ -466,12 +466,13 @@ export const HomePage: React.FC = () => {
 
         {/* Interactive Physics Sparks & Direct Actions */}
         <div className="max-w-2xl mx-auto flex flex-wrap items-center justify-center gap-2">
-          {courseSparks.map((spark) => (
+          {courseSparks.map((spark, idx) => (
             <button
               key={spark.label}
               type="button"
               onClick={() => navigate(`/ai?q=${encodeURIComponent(spark.question)}`)}
-              className="liquid-glass min-h-[36px] px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 hover:text-[#007AFF] dark:hover:text-sky-300 transition-all cursor-pointer whitespace-nowrap shrink-0"
+              style={{ '--stagger-index': idx } as React.CSSProperties}
+              className="ios-stagger-item ios-interactive-card liquid-glass min-h-[36px] px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:text-[#007AFF] dark:hover:text-sky-300 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Zap className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
               <span>{spark.label}</span>
@@ -482,7 +483,8 @@ export const HomePage: React.FC = () => {
             <Link
               to={`/lessons/${nextLesson.id}`}
               onPointerEnter={() => prefetchRoute(`/lessons/${nextLesson.id}`)}
-              className="liquid-glass min-h-[36px] px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 hover:text-[#007AFF] dark:hover:text-sky-300 transition-all whitespace-nowrap shrink-0"
+              style={{ '--stagger-index': 2 } as React.CSSProperties}
+              className="ios-stagger-item ios-interactive-card liquid-glass min-h-[36px] px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:text-[#007AFF] dark:hover:text-sky-300 whitespace-nowrap shrink-0"
             >
               <BookOpen className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
               <span className="tabular-nums">Next: {nextLesson.code}</span>
@@ -492,7 +494,8 @@ export const HomePage: React.FC = () => {
           <Link
             to="/visualizer"
             onPointerEnter={() => prefetchRoute('/visualizer')}
-            className="liquid-glass min-h-[36px] px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 hover:text-[#007AFF] dark:hover:text-sky-300 transition-all whitespace-nowrap shrink-0"
+            style={{ '--stagger-index': 3 } as React.CSSProperties}
+            className="ios-stagger-item ios-interactive-card liquid-glass min-h-[36px] px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:text-[#007AFF] dark:hover:text-sky-300 whitespace-nowrap shrink-0"
           >
             <Box className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400 shrink-0" aria-hidden="true" />
             <span>Launch 3D Lab</span>
@@ -522,7 +525,10 @@ export const HomePage: React.FC = () => {
 
       {/* 2. Observatory Focus & SM-2 Horizon Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <Card className="lg:col-span-7 flex flex-col justify-between gap-5 border-blue-200/80 dark:border-blue-900/60">
+        <Card
+          style={{ '--stagger-index': 1 } as React.CSSProperties}
+          className="ios-stagger-item lg:col-span-7 flex flex-col justify-between gap-5 border-blue-200/80 dark:border-blue-900/60"
+        >
           <div className="flex items-start gap-4">
             <ProgressRing
               size="lg"
@@ -577,7 +583,10 @@ export const HomePage: React.FC = () => {
         </Card>
 
         {/* Right Spotlight: SM-2 Review Radar + Studio Shortcuts */}
-        <Card className="lg:col-span-5 flex flex-col justify-between gap-4">
+        <Card
+          style={{ '--stagger-index': 2 } as React.CSSProperties}
+          className="ios-stagger-item lg:col-span-5 flex flex-col justify-between gap-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CalendarClock className="h-4.5 w-4.5 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
@@ -651,7 +660,10 @@ export const HomePage: React.FC = () => {
 
       {/* 3. Library Workspace & Leadership Board Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <Card className="lg:col-span-7 flex flex-col justify-between gap-4">
+        <Card
+          style={{ '--stagger-index': 3 } as React.CSSProperties}
+          className="ios-stagger-item lg:col-span-7 flex flex-col justify-between gap-4"
+        >
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-base font-bold text-slate-950 dark:text-white">
@@ -780,7 +792,10 @@ export const HomePage: React.FC = () => {
           )}
         </Card>
 
-        <Card className="lg:col-span-5 flex flex-col justify-between gap-4">
+        <Card
+          style={{ '--stagger-index': 4 } as React.CSSProperties}
+          className="ios-stagger-item lg:col-span-5 flex flex-col justify-between gap-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <TrophyGraphicIcon className="h-5 w-5 shrink-0" />
