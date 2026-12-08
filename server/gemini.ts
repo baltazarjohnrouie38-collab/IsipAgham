@@ -279,7 +279,10 @@ function normalizeReviewerMarkdown(raw: string): string {
     .replace(/\r\n/g, '\n')
     .replace(/<br\s*\/?>/gi, '\n')
     // Fix rare double-escaped newlines in JSON output while preserving LaTeX commands (\nu, \nabla, \neq, etc.)
-    .replace(/(?<!\\)\\n(?=\s*(?:[#*\-•→\dA-Z$]|Formula|Where|Given|NOTE|TIP|IMPORTANT|Final Answer))/g, '\n');
+    .replace(
+      /(?<!\\)\\n(?=\s*(?:[#*\-•→\dA-Z$]|Formula|Where|Given|NOTE|TIP|IMPORTANT|Final Answer))/g,
+      '\n'
+    );
 
   // Convert \[...\] into single-line standalone $$...$$ blocks
   text = text.replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => {
@@ -287,7 +290,7 @@ function normalizeReviewerMarkdown(raw: string): string {
     return `\n$$${compact}$$\n`;
   });
 
-  // Compact multiline $$...$$ onto one line and isolate from inline labels like "Formula: $$...$$"
+  // Compact multiline $$...$$ onto one line and isolate onto its own line
   text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_m, inner: string) => {
     const compact = inner.replace(/\s*\n\s*/g, ' ').trim();
     return `\n$$${compact}$$\n`;
@@ -296,24 +299,42 @@ function normalizeReviewerMarkdown(raw: string): string {
   // Clean accidental "**$$...$$**" or "`$...$`"
   text = text.replace(/\*\*(\$\$?[^$\n]+\$\$?)\*\*/g, '$1').replace(/`(\$[^`\n]+\$)`/g, '$1');
 
-  // Split jammed inline Worked Example labels onto clean lines
+  // Normalize "**Label**:" into "**Label:**" and split jammed inline Worked Example / Callout labels onto clean lines
   text = text.replace(
-    /[ \t]+(?=(?:\*\*)?(?:Given|Formula|Step-by-step Solution|Solution|Final Answer|Where|NOTE|TIP|EXAM TRAP|IMPORTANT):\*?\*?)/gi,
+    /\*\*((?:Worked\s+Examples?|Real-Life\s+Examples?|Examples?|Given|Formula|Equation|Step-by-step\s+Solution|Solution|Final\s+Answer|Where|NOTE|TIP|EXAM\s+TRAP|IMPORTANT))\*\*:/gi,
+    '**$1:**'
+  );
+  text = text.replace(
+    /[ \t]+(?=(?:\*\*)?(?:Worked\s+Examples?|Real-Life\s+Examples?|Examples?|Given|Formula|Equation|Step-by-step\s+Solution|Solution|Final\s+Answer|Where|NOTE|TIP|EXAM\s+TRAP|IMPORTANT|Step\s+\d+)(?:\*\*)?:)/gi,
     '\n'
+  );
+
+  // Split inline markdown headings jammed onto the end of another line (e.g. "Law ### Key Concepts")
+  text = text.replace(
+    /([^\n#])[ \t]+(#{2,4}[ \t]+(?=[A-Za-z0-9*$\\]))/g,
+    '$1\n\n$2'
   );
 
   // Split jammed inline bullet symbols (• or →) onto separate lines
   text = text.replace(/([^\n])[ \t]+([•→])[ \t]+/g, '$1\n$2 ');
 
-  // Normalize cramped dashed bullet lists after colons like "Key Ideas: - First - Second"
+  // Normalize cramped bullet lists after colons or mid-line like "- **Term A:** ... - **Term B:** ..."
   text = text.replace(/(:)[ \t]+([-•])[ \t]+/g, '$1\n$2 ');
+  text = text.replace(/([^\n])[ \t]+(-[ \t]+\*\*[^*\n]{2,60}?\*\*:?)/g, '$1\n$2');
 
-  // Promote standalone bold "Lesson X:" / "Part X:" lines without markdown headings into ### headings
+  // Split jammed numbered list steps after sentence punctuation (safe around decimals like 9.8)
+  text = text.replace(/([^\n0-9][.!?;:])[ \t]+(?=\d{1,2}[.)][ \t]+(?:\*\*)?[A-Z$\\])/g, '$1\n');
+
+  // Promote standalone bold "Lesson X:" / "Part X:" / "1. Topic Title" lines without markdown headings into ## headings
   text = text
     .split('\n')
     .map((line) => {
       const t = line.trim();
-      if (/^\*\*(?:L\d+|Lesson\s+\d+|Part\s+[IVX\d]+|Module\s+\d+|Topic\s+\d+)[:.\-–\s][^*]{2,90}\*\*$/i.test(t)) {
+      if (
+        /^\*\*(?:L\d+|Lesson\s+\d+|Part\s+[IVX\d]+|Module\s+\d+|Topic\s+\d+|\d+\.\s+[A-Z])[^*\n]{2,90}\*\*$/i.test(
+          t
+        )
+      ) {
         return `## ${t.slice(2, -2).trim()}`;
       }
       return line;

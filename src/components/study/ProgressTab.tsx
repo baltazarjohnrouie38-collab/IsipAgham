@@ -20,6 +20,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Logo } from '../ui/Logo';
 import { UserAvatar } from '../ui/UserAvatar';
+import { AchievementsSection } from './AchievementsSection';
 import { JoinLeaderboardModal } from './JoinLeaderboardModal';
 
 interface ProgressTabProps {
@@ -81,7 +82,8 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
   studySets = [],
   onSwitchTab,
 }) => {
-  const { user, profile, toggleChecklistItem, leaveGlobalLeaderboard } = useAuth();
+  const { user, profile, toggleChecklistItem, leaveGlobalLeaderboard, syncAchievements } =
+    useAuth();
   const navigate = useNavigate();
 
   const [challengeMode, setChallengeMode] = useState<'flashcards' | 'quiz'>('flashcards');
@@ -97,6 +99,12 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
       void toggleChecklistItem('check_dashboard_leaderboard', true).catch(() => undefined);
     }
   }, [user?.uid]);
+
+  useEffect(() => {
+    if (user && profile) {
+      void syncAchievements(attempts);
+    }
+  }, [user?.uid, profile?.uid, attempts.length]);
 
   const dueTodayCount = useMemo(() => {
     const now = Date.now();
@@ -288,6 +296,9 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
           })}
         </div>
       </Card>
+
+      {/* Digital Badges & Milestones */}
+      <AchievementsSection profile={profile} attempts={attempts} />
 
       {/* Daily Physics Challenge Focal Card */}
       <Card className="relative overflow-hidden space-y-5">

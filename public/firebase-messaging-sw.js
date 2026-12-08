@@ -851,7 +851,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(title, {
       body,
       icon: '/isipagham-icon-192.png',
-      badge: '/isipagham-icon-192.png',
+      badge: '/isipagham-favicon-32.png',
       data: { url: targetUrl, notifId, title, body },
     })
   );

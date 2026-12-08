@@ -45,12 +45,7 @@
   }
 }
 
-/* Unlayered hardware-composited Dog Paw cursors so Tailwind cursor-* utilities never override them */
-body {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 32 32'%3E%3Cg fill='%231e293b' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'%3E%3Cellipse cx='6.8' cy='12' rx='2.8' ry='3.6' transform='rotate(-18 6.8 12)'/%3E%3Cellipse cx='12.8' cy='7.2' rx='2.7' ry='3.8' transform='rotate(-6 12.8 7.2)'/%3E%3Cellipse cx='19.4' cy='7.2' rx='2.7' ry='3.8' transform='rotate(6 19.4 7.2)'/%3E%3Cellipse cx='25.2' cy='12.2' rx='2.8' ry='3.6' transform='rotate(18 25.2 12.2)'/%3E%3Cpath d='M16 13.2c-4.3 0-7.8 3.6-7.8 7.3 0 2.8 2 4.7 4.5 4.7 1.3 0 2.2-.6 3.3-.6s2 .6 3.3.6c2.5 0 4.5-1.9 4.5-4.7 0-3.7-3.5-7.3-7.8-7.3z'/%3E%3C/g%3E%3Cg fill='%23fda4af'%3E%3Cellipse cx='6.8' cy='12' rx='1.4' ry='2' transform='rotate(-18 6.8 12)'/%3E%3Cellipse cx='12.8' cy='7.2' rx='1.4' ry='2.1' transform='rotate(-6 12.8 7.2)'/%3E%3Cellipse cx='19.4' cy='7.2' rx='1.4' ry='2.1' transform='rotate(6 19.4 7.2)'/%3E%3Cellipse cx='25.2' cy='12.2' rx='1.4' ry='2' transform='rotate(18 25.2 12.2)'/%3E%3Cpath d='M16 15.6c-2.6 0-4.7 2.2-4.7 4.5 0 1.6 1.1 2.7 2.5 2.7.9 0 1.4-.4 2.2-.4s1.3.4 2.2.4c1.4 0 2.5-1.1 2.5-2.7 0-2.3-2.1-4.5-4.7-4.5z'/%3E%3C/g%3E%3C/svg%3E") 14 10, default;
-}
-
-/* Prevent non-editable UI copy and math equations from showing an I-beam type indicator */
+/* Clean precision cursors without animal motifs */
 h1, h2, h3, h4, h5, h6, p, span, strong, em, small, code, pre, dt, dd, li, td, th, label, legend, .katex, .katex * {
   cursor: inherit;
 }
@@ -69,29 +64,23 @@ input[type="checkbox"],
 input[type="radio"],
 [data-interactive],
 .cursor-pointer {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 32 32'%3E%3Cg transform='rotate(-10 16 16)'%3E%3Cg fill='%230f172a' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'%3E%3Cellipse cx='6.8' cy='12' rx='2.8' ry='3.6' transform='rotate(-18 6.8 12)'/%3E%3Cellipse cx='12.8' cy='7.2' rx='2.7' ry='3.8' transform='rotate(-6 12.8 7.2)'/%3E%3Cellipse cx='19.4' cy='7.2' rx='2.7' ry='3.8' transform='rotate(6 19.4 7.2)'/%3E%3Cellipse cx='25.2' cy='12.2' rx='2.8' ry='3.6' transform='rotate(18 25.2 12.2)'/%3E%3Cpath d='M16 13.2c-4.3 0-7.8 3.6-7.8 7.3 0 2.8 2 4.7 4.5 4.7 1.3 0 2.2-.6 3.3-.6s2 .6 3.3.6c2.5 0 4.5-1.9 4.5-4.7 0-3.7-3.5-7.3-7.8-7.3z'/%3E%3C/g%3E%3Cg fill='%2338bdf8'%3E%3Cellipse cx='6.8' cy='12' rx='1.4' ry='2' transform='rotate(-18 6.8 12)'/%3E%3Cellipse cx='12.8' cy='7.2' rx='1.4' ry='2.1' transform='rotate(-6 12.8 7.2)'/%3E%3Cellipse cx='19.4' cy='7.2' rx='1.4' ry='2.1' transform='rotate(6 19.4 7.2)'/%3E%3Cellipse cx='25.2' cy='12.2' rx='1.4' ry='2' transform='rotate(18 25.2 12.2)'/%3E%3Cpath d='M16 15.6c-2.6 0-4.7 2.2-4.7 4.5 0 1.6 1.1 2.7 2.5 2.7.9 0 1.4-.4 2.2-.4s1.3.4 2.2.4c1.4 0 2.5-1.1 2.5-2.7 0-2.3-2.1-4.5-4.7-4.5z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") 15 11, pointer;
-}
-
-a *,
-button *,
-[role="button"] *,
-[role="tab"] *,
-[role="option"] *,
-[role="menuitem"] *,
-summary *,
-.cursor-pointer * {
-  cursor: inherit;
+  cursor: pointer;
 }
 
 canvas,
 [data-canvas-stage="true"] {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 32 32'%3E%3Cg transform='rotate(8 16 16)'%3E%3Cg fill='%230f172a' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'%3E%3Cellipse cx='6.8' cy='12' rx='2.8' ry='3.6' transform='rotate(-18 6.8 12)'/%3E%3Cellipse cx='12.8' cy='7.2' rx='2.7' ry='3.8' transform='rotate(-6 12.8 7.2)'/%3E%3Cellipse cx='19.4' cy='7.2' rx='2.7' ry='3.8' transform='rotate(6 19.4 7.2)'/%3E%3Cellipse cx='25.2' cy='12.2' rx='2.8' ry='3.6' transform='rotate(18 25.2 12.2)'/%3E%3Cpath d='M16 13.2c-4.3 0-7.8 3.6-7.8 7.3 0 2.8 2 4.7 4.5 4.7 1.3 0 2.2-.6 3.3-.6s2 .6 3.3.6c2.5 0 4.5-1.9 4.5-4.7 0-3.7-3.5-7.3-7.8-7.3z'/%3E%3C/g%3E%3Cg fill='%2334d399'%3E%3Cellipse cx='6.8' cy='12' rx='1.4' ry='2' transform='rotate(-18 6.8 12)'/%3E%3Cellipse cx='12.8' cy='7.2' rx='1.4' ry='2.1' transform='rotate(-6 12.8 7.2)'/%3E%3Cellipse cx='19.4' cy='7.2' rx='1.4' ry='2.1' transform='rotate(6 19.4 7.2)'/%3E%3Cellipse cx='25.2' cy='12.2' rx='1.4' ry='2' transform='rotate(18 25.2 12.2)'/%3E%3Cpath d='M16 15.6c-2.6 0-4.7 2.2-4.7 4.5 0 1.6 1.1 2.7 2.5 2.7.9 0 1.4-.4 2.2-.4s1.3.4 2.2.4c1.4 0 2.5-1.1 2.5-2.7 0-2.3-2.1-4.5-4.7-4.5z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") 15 12, grab;
+  cursor: grab;
+}
+
+canvas:active,
+[data-canvas-stage="true"]:active {
+  cursor: grabbing;
 }
 
 input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]),
 textarea,
 [contenteditable="true"] {
-  cursor: text !important;
+  cursor: text;
 }
 
 .font-display {
@@ -687,118 +676,6 @@ textarea,
   }
 }
 
-@keyframes gizmo-float {
-  0%, 100% {
-    transform: translate3d(0, 0px, 0) rotate(-1.5deg) scale(1, 1);
-  }
-  25% {
-    transform: translate3d(0, -5px, 0) rotate(1deg) scale(0.99, 1.015);
-  }
-  50% {
-    transform: translate3d(0, -2px, 0) rotate(2.2deg) scale(1.015, 0.985);
-  }
-  75% {
-    transform: translate3d(0, -6px, 0) rotate(-0.8deg) scale(0.995, 1.01);
-  }
-}
-
-@keyframes gizmo-ear {
-  0%, 100% {
-    transform: rotate(0deg);
-  }
-  30% {
-    transform: rotate(5deg);
-  }
-  65% {
-    transform: rotate(-3.5deg);
-  }
-}
-
-@keyframes gizmo-paw {
-  0%, 100% {
-    transform: rotate(0deg) translateY(0);
-  }
-  40% {
-    transform: rotate(-6deg) translateY(-1.5px);
-  }
-  75% {
-    transform: rotate(3deg) translateY(0.5px);
-  }
-}
-
-@keyframes gizmo-tuft {
-  0%, 100% {
-    transform: rotate(0deg);
-  }
-  50% {
-    transform: rotate(4deg);
-  }
-}
-
-@keyframes gizmo-bowtie {
-  0%, 100% {
-    transform: rotate(-1deg);
-  }
-  50% {
-    transform: rotate(2.5deg);
-  }
-}
-
-@keyframes gizmo-pupil {
-  0%, 58%, 100% {
-    transform: translate(0px, 0px);
-  }
-  65%, 85% {
-    transform: translate(-1.1px, -0.6px);
-  }
-}
-
-@keyframes gizmo-eye-open-cycle {
-  0%, 72%, 88%, 100% {
-    opacity: 1;
-    transform: scaleY(1);
-  }
-  75%, 85% {
-    opacity: 0;
-    transform: scaleY(0.15);
-  }
-}
-
-@keyframes gizmo-eye-wink-cycle {
-  0%, 73%, 87%, 100% {
-    opacity: 0;
-    transform: scale(0.85) translateY(1px);
-  }
-  76%, 84% {
-    opacity: 1;
-    transform: scale(1) translateY(0px);
-  }
-}
-
-@keyframes gizmo-brow-wink {
-  0%, 72%, 88%, 100% {
-    transform: translateY(0px) rotate(0deg);
-  }
-  76%, 84% {
-    transform: translateY(-2.2px) rotate(6deg);
-  }
-}
-
-@keyframes gizmo-sparkle {
-  0%, 73%, 91%, 100% {
-    opacity: 0;
-    transform: scale(0.2) rotate(-25deg);
-  }
-  78% {
-    opacity: 1;
-    transform: scale(1.15) rotate(8deg);
-  }
-  86% {
-    opacity: 0.9;
-    transform: scale(0.95) rotate(22deg);
-  }
-}
-
 @keyframes ios-auth-seal {
   0% {
     opacity: 0.2;
@@ -1005,96 +882,24 @@ html.dark .ios-touch-ripple {
   animation: float-gentle 4.5s ease-in-out infinite;
 }
 
-.gizmo-mascot-float {
-  animation: gizmo-float 3.4s ease-in-out infinite;
-  transform-origin: 50% 65%;
-  filter: drop-shadow(0 8px 14px rgba(0, 122, 255, 0.18));
-}
-
-html.dark .gizmo-mascot-float {
-  filter: drop-shadow(0 8px 18px rgba(56, 189, 248, 0.24));
-}
-
-.gizmo-ear-swing {
-  animation: gizmo-ear 3.4s ease-in-out infinite;
-  transform-origin: 73px 34px;
-}
-
-.gizmo-paw-wave {
-  animation: gizmo-paw 2.8s ease-in-out infinite;
-  transform-origin: 43px 76px;
-}
-
-.gizmo-tuft-bob {
-  animation: gizmo-tuft 3.4s ease-in-out infinite;
-  transform-origin: 74px 18px;
-}
-
-.gizmo-bowtie-wiggle {
-  animation: gizmo-bowtie 2.6s ease-in-out infinite;
-  transform-origin: 51.5px 73px;
-}
-
-.gizmo-pupil-glance {
-  animation: gizmo-pupil 4.2s ease-in-out infinite;
-}
-
-.gizmo-eye-open {
-  animation: gizmo-eye-open-cycle 4.2s ease-in-out infinite;
-  transform-origin: 61.5px 38px;
-}
-
-.gizmo-eye-wink {
-  animation: gizmo-eye-wink-cycle 4.2s ease-in-out infinite;
-  transform-origin: 61.5px 38px;
-}
-
-.gizmo-brow-wink {
-  animation: gizmo-brow-wink 4.2s ease-in-out infinite;
-  transform-origin: 65px 25px;
-}
-
-.gizmo-sparkle {
-  animation: gizmo-sparkle 4.2s ease-out infinite;
-  transform-origin: 82px 20.5px;
-}
-
-.gizmo-is-winking .gizmo-eye-open {
-  animation: none;
-  opacity: 0;
-  transform: scaleY(0.15);
-}
-
-.gizmo-is-winking .gizmo-eye-wink {
-  animation: none;
-  opacity: 1;
-  transform: scale(1.06) translateY(0);
-}
-
-.gizmo-is-winking .gizmo-brow-wink {
-  animation: none;
-  transform: translateY(-2.4px) rotate(8deg);
-}
-
-.gizmo-is-winking .gizmo-sparkle {
-  animation: none;
-  opacity: 1;
-  transform: scale(1.12) rotate(12deg);
-}
-
-/* Zero-reflow click paw stamp */
-.paw-cursor-stamp {
+/* Zero-reflow quantum wave click pulse */
+.physics-click-pulse {
   position: fixed;
   top: 0;
   left: 0;
+  width: 28px;
+  height: 28px;
   margin-left: -14px;
-  margin-top: -12px;
-  color: rgba(0, 122, 255, 0.42);
+  margin-top: -14px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(0, 122, 255, 0.55);
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.16) 0%, transparent 70%);
   will-change: transform, opacity;
 }
 
-html.dark .paw-cursor-stamp {
-  color: rgba(96, 165, 250, 0.48);
+html.dark .physics-click-pulse {
+  border-color: rgba(56, 189, 248, 0.6);
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.2) 0%, transparent 70%);
 }
 
 /* 3D Flashcard Flip */
@@ -1197,16 +1002,6 @@ html.dark .paw-cursor-stamp {
   .animate-enter,
   .animate-pop,
   .animate-float-gentle,
-  .gizmo-mascot-float,
-  .gizmo-ear-swing,
-  .gizmo-paw-wave,
-  .gizmo-tuft-bob,
-  .gizmo-bowtie-wiggle,
-  .gizmo-pupil-glance,
-  .gizmo-eye-open,
-  .gizmo-eye-wink,
-  .gizmo-brow-wink,
-  .gizmo-sparkle,
   .ios-app-open,
   .ios-launch-orb,
   .ios-launch-pulse,

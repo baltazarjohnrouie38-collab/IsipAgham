@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCalculator } from '../../contexts/CalculatorContext';
-import { CourseDropdown } from './CourseDropdown';
+import { Select } from './Input';
 import {
   autoCloseParentheses,
   evaluateMathExpression,
@@ -1437,24 +1437,18 @@ export const PhysicsCalculatorModal: React.FC = () => {
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <CourseDropdown
-                    variant="field"
-                    size="sm"
-                    icon={
-                      <ArrowLeftRight
-                        className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400"
-                        aria-hidden="true"
-                      />
-                    }
-                    ariaLabel="Choose unit conversion"
+                  <Select
+                    compact
+                    aria-label="Choose unit conversion"
                     value={convId}
-                    onChange={(val) => setConvId(val)}
-                    options={UNIT_CONVERSIONS.map((u) => ({
-                      value: u.id,
-                      label: u.label,
-                      subtitle: `Convert ${u.fromUnit} into ${u.toUnit}`,
-                    }))}
-                  />
+                    onChange={(e) => setConvId(e.target.value)}
+                  >
+                    {UNIT_CONVERSIONS.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.label}
+                      </option>
+                    ))}
+                  </Select>
                   <div className="flex items-center gap-1.5">
                     <input
                       type="number"

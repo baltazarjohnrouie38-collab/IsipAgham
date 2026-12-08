@@ -96,7 +96,7 @@ export async function showDueCardsNotification(
         await reg.showNotification(title, {
           body,
           icon: '/isipagham-icon-192.png',
-          badge: '/isipagham-icon-192.png',
+          badge: '/isipagham-favicon-32.png',
           data: { url: targetUrl, notifId: notifId || '', title, body },
         });
         return { ok: true, message: 'Reminder notification sent!' };

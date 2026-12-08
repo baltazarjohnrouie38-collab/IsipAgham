@@ -11,7 +11,6 @@ import {
   Check,
   CheckSquare,
   ChevronRight,
-  Clock,
   Flame,
   Loader2,
   LogOut,
@@ -43,11 +42,13 @@ import type { ChecklistKey, PhysicsCourse } from '../types';
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { CourseDropdown, type CourseDropdownOption } from '../components/ui/CourseDropdown';
-import { Input } from '../components/ui/Input';
+import { Input, Select } from '../components/ui/Input';
+import { OfflineBanner } from '../components/ui/OfflineBanner';
 import { PWAInstallButton } from '../components/ui/PWAInstallButton';
 import { UserAvatar } from '../components/ui/UserAvatar';
 import { AvatarCropModal } from '../components/profile/AvatarCropModal';
+import { PhysicsMasterProgress } from '../components/profile/PhysicsMasterProgress';
+import { AchievementsSection } from '../components/study/AchievementsSection';
 import { JoinLeaderboardModal } from '../components/study/JoinLeaderboardModal';
 
 type ProfileTabKey = 'overview' | 'reminders' | 'privacy';
@@ -601,6 +602,8 @@ export const ProfilePage: React.FC = () => {
 
       <div key={activeTab} className="animate-enter">
         {activeTab === 'overview' && (
+          <div className="space-y-6">
+          <PhysicsMasterProgress profile={profile} />
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Primary Settings Card */}
             <Card className="lg:col-span-7 space-y-5">
@@ -633,46 +636,27 @@ export const ProfilePage: React.FC = () => {
                 />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <CourseDropdown
-                    variant="field"
+                  <Select
                     label="Physics Course"
                     value={course}
-                    onChange={(val) => setCourse(val)}
-                    options={
-                      [
-                        {
-                          value: 'Physics 1',
-                          label: 'Physics 1',
-                          subtitle: 'Kinematics, Dynamics & SHM',
-                        },
-                        {
-                          value: 'Physics 2',
-                          label: 'Physics 2',
-                          subtitle: 'Gravity, Fluids & Thermodynamics',
-                        },
-                        {
-                          value: 'Physics 3',
-                          label: 'Physics 3',
-                          subtitle: 'Electricity & Electromagnetism',
-                        },
-                      ] as CourseDropdownOption<PhysicsCourse>[]
-                    }
-                  />
+                    onChange={(e) => setCourse(e.target.value as PhysicsCourse)}
+                  >
+                    <option value="Physics 1">Physics 1</option>
+                    <option value="Physics 2">Physics 2</option>
+                    <option value="Physics 3">Physics 3</option>
+                  </Select>
 
-                  <CourseDropdown
-                    variant="field"
-                    icon={<Clock className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
+                  <Select
                     label="Daily Study Goal"
                     value={String(dailyGoalMinutes)}
-                    onChange={(val) => setDailyGoalMinutes(Number(val))}
-                    options={[
-                      { value: '10', label: '10 minutes / day', subtitle: 'Quick daily warm-up' },
-                      { value: '15', label: '15 minutes / day', subtitle: 'Steady streak builder' },
-                      { value: '25', label: '25 minutes / day', subtitle: 'Recommended Pomodoro block' },
-                      { value: '45', label: '45 minutes / day', subtitle: 'Deep DepEd mastery pace' },
-                      { value: '60', label: '60 minutes / day', subtitle: 'Intensive exam preparation' },
-                    ]}
-                  />
+                    onChange={(e) => setDailyGoalMinutes(Number(e.target.value))}
+                  >
+                    <option value="10">10 minutes / day</option>
+                    <option value="15">15 minutes / day</option>
+                    <option value="25">25 minutes / day</option>
+                    <option value="45">45 minutes / day</option>
+                    <option value="60">60 minutes / day</option>
+                  </Select>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -829,6 +813,9 @@ export const ProfilePage: React.FC = () => {
                 <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
               </Link>
             </Card>
+          </div>
+
+          <AchievementsSection profile={profile} compact />
           </div>
         )}
 
@@ -990,24 +977,19 @@ export const ProfilePage: React.FC = () => {
                   </p>
                 </div>
                 <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
-                  <div className="flex-1 sm:flex-initial min-w-[200px] sm:w-56">
-                    <CourseDropdown
-                      variant="pill"
-                      size="sm"
-                      icon={<Volume2 className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
-                      ariaLabel="Natural Reading Voice"
-                      align="right"
-                      menuMinWidth={240}
+                  <div className="min-w-0 flex-1 sm:w-52 sm:flex-initial">
+                    <Select
+                      compact
+                      aria-label="Natural Reading Voice"
                       value={voice}
-                      onChange={(val) => setVoice(val)}
-                      options={NATURAL_VOICE_OPTIONS.map(
-                        (v): CourseDropdownOption<NaturalVoiceName> => ({
-                          value: v.id,
-                          label: v.label,
-                          subtitle: v.description,
-                        })
-                      )}
-                    />
+                      onChange={(e) => setVoice(e.target.value as NaturalVoiceName)}
+                    >
+                      {NATURAL_VOICE_OPTIONS.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </Select>
                   </div>
                   <Button
                     variant="outline"
@@ -1047,6 +1029,8 @@ export const ProfilePage: React.FC = () => {
                 </Link>
               </div>
             </Card>
+
+            <OfflineBanner variant="card" />
 
             <Card className="space-y-4">
               <div className="flex items-center gap-2">

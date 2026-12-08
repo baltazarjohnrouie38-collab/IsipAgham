@@ -22,9 +22,74 @@ function detectSoftwareGl(): boolean {
   }
 }
 
+function createRoundedRectShape(width: number, height: number, radius: number): THREE.Shape {
+  const x = -width / 2;
+  const y = -height / 2;
+  const r = Math.min(radius, width / 2, height / 2);
+  const s = new THREE.Shape();
+  s.moveTo(x + r, y);
+  s.lineTo(x + width - r, y);
+  s.quadraticCurveTo(x + width, y, x + width, y + r);
+  s.lineTo(x + width, y + height - r);
+  s.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  s.lineTo(x + r, y + height);
+  s.quadraticCurveTo(x, y + height, x, y + height - r);
+  s.lineTo(x, y + r);
+  s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+
+function createLogoBluePlateTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createRadialGradient(
+    size * 0.5,
+    size * 0.45,
+    size * 0.04,
+    size * 0.5,
+    size * 0.5,
+    size * 0.56
+  );
+  grad.addColorStop(0, '#0ea5e9');
+  grad.addColorStop(0.45, '#1d4ed8');
+  grad.addColorStop(0.85, '#1e3a8a');
+  grad.addColorStop(1, '#0f2557');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Crisp coordinate radar rings matching the IsipAgham Peabody logo backdrop
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.34)';
+  ctx.lineWidth = 2.5;
+  [size * 0.24, size * 0.35, size * 0.43].forEach((r) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.22)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 4;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * size * 0.43, cy + Math.sin(a) * size * 0.43);
+    ctx.lineTo(cx - Math.cos(a) * size * 0.43, cy - Math.sin(a) * size * 0.43);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /**
- * DreamWorks-inspired short groomed white beagle coat textures:
- * subtle directional silky hair strands + soft fur bump + roughness variation.
+ * DreamWorks-grade bright porcelain-white coat textures matching the Peabody logo character.
  */
 function createDreamWorksFurTextures(): {
   colorMap: THREE.CanvasTexture;
@@ -48,13 +113,13 @@ function createDreamWorksFurTextures(): {
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d')!;
 
-  cCtx.fillStyle = '#fcfdff';
+  cCtx.fillStyle = '#fbfdff';
   cCtx.fillRect(0, 0, size, size);
 
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
 
-  rCtx.fillStyle = '#b4b4b4';
+  rCtx.fillStyle = '#b0b0b0';
   rCtx.fillRect(0, 0, size, size);
 
   let seed = 1337;
@@ -63,7 +128,7 @@ function createDreamWorksFurTextures(): {
     return (seed - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 3400; i++) {
+  for (let i = 0; i < 3200; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const len = 10 + rand() * 16;
@@ -72,10 +137,10 @@ function createDreamWorksFurTextures(): {
 
     cCtx.strokeStyle =
       shade > 0.55
-        ? 'rgba(255, 255, 255, 0.55)'
+        ? 'rgba(255, 255, 255, 0.72)'
         : shade > 0.2
-          ? 'rgba(236, 243, 252, 0.42)'
-          : 'rgba(226, 236, 248, 0.28)';
+          ? 'rgba(232, 241, 253, 0.48)'
+          : 'rgba(216, 230, 249, 0.34)';
     cCtx.lineWidth = 0.8 + rand() * 0.9;
     cCtx.lineCap = 'round';
     cCtx.beginPath();
@@ -138,7 +203,7 @@ function createDreamWorksNoseTexture(): THREE.CanvasTexture {
     return (seed - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 1800; i++) {
+  for (let i = 0; i < 1600; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const r = 1.4 + rand() * 2.4;
@@ -186,7 +251,7 @@ function createFabricBumpTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createDreamWorksIrisTexture(): THREE.CanvasTexture {
+function createOnyxIrisTexture(): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -195,28 +260,13 @@ function createDreamWorksIrisTexture(): THREE.CanvasTexture {
   const cx = size / 2;
   const cy = size / 2;
 
-  const grad = ctx.createRadialGradient(cx, cy, size * 0.12, cx, cy, size * 0.49);
-  grad.addColorStop(0, '#0f0906');
-  grad.addColorStop(0.28, '#3b2112');
-  grad.addColorStop(0.55, '#8c552b');
-  grad.addColorStop(0.76, '#b0723b');
-  grad.addColorStop(0.9, '#3a2214');
-  grad.addColorStop(1, '#18100c');
+  const grad = ctx.createRadialGradient(cx, cy, size * 0.1, cx, cy, size * 0.49);
+  grad.addColorStop(0, '#05070c');
+  grad.addColorStop(0.5, '#0b1120');
+  grad.addColorStop(0.8, '#1e293b');
+  grad.addColorStop(1, '#05070c');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
-
-  for (let i = 0; i < 96; i++) {
-    const angle = (i / 96) * Math.PI * 2;
-    const innerR = size * (0.19 + (i % 3) * 0.02);
-    const outerR = size * 0.43;
-    ctx.strokeStyle =
-      i % 2 === 0 ? 'rgba(245, 194, 128, 0.24)' : 'rgba(54, 28, 14, 0.26)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
-    ctx.lineTo(cx + Math.cos(angle) * outerR, cy + Math.sin(angle) * outerR);
-    ctx.stroke();
-  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -224,29 +274,19 @@ function createDreamWorksIrisTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createSoftShadowTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(
-    size / 2,
-    size / 2,
-    size * 0.06,
-    size / 2,
-    size / 2,
-    size * 0.48
-  );
-  grad.addColorStop(0, 'rgba(15, 23, 42, 0.28)');
-  grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.12)');
-  grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+function applyLogoRimContour(mat: THREE.MeshPhysicalMaterial, strength = 0.45): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      float edgeDot = saturate(dot(normalize(geometryNormal), normalize(geometryViewDir)));
+      float rimContour = pow(1.0 - edgeDot, 2.55);
+      outgoingLight = mix(outgoingLight, vec3(0.28, 0.56, 0.92), rimContour * ${strength.toFixed(2)});
+      #include <opaque_fragment>
+      `
+    );
+  };
+  mat.customProgramCacheKey = () => `peabody-logo-rim-${strength.toFixed(2)}`;
 }
 
 export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
@@ -292,12 +332,12 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.02;
     renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
 
-    const width = container.clientWidth || 224;
-    const height = container.clientHeight || 256;
+    const width = container.clientWidth || 176;
+    const height = container.clientHeight || 176;
     renderer.setSize(width, height, false);
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -315,91 +355,93 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    // Tight full-body portrait framing so Mr. Peabody stands large & prominent
     const camera = new THREE.PerspectiveCamera(27, width / height, 0.1, 30);
-    camera.position.set(0, 0.04, 5.15);
-    camera.lookAt(0, 0.0, 0);
+    camera.position.set(0, 0.04, 4.65);
+    camera.lookAt(0, 0.04, 0);
 
-    // DreamWorks Three-Point Studio Lighting Rig
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcad6e8, 1.42);
+    // Three-Point Studio Lighting matching the Peabody Logo look
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x1e40af, 1.05);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.25);
-    keyLight.position.set(-2.4, 3.6, 4.4);
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.15);
+    keyLight.position.set(-2.6, 3.6, 3.8);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.68);
-    fillLight.position.set(2.5, 0.7, 3.3);
+    const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.6);
+    fillLight.position.set(2.4, 0.6, 3.0);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.88);
-    rimLight.position.set(2.6, 2.2, -3.4);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.95);
+    rimLight.position.set(2.4, 2.2, -3.2);
     scene.add(rimLight);
 
-    // Procedural DreamWorks Textures
+    // Procedural Textures
     const furTextures = createDreamWorksFurTextures();
     const noseBumpTex = createDreamWorksNoseTexture();
     const fabricBumpTex = createFabricBumpTexture();
-    const irisTexture = createDreamWorksIrisTexture();
-    const shadowTexture = createSoftShadowTexture();
+    const irisTexture = createOnyxIrisTexture();
+    const bluePlateTex = createLogoBluePlateTexture();
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     furTextures.colorMap.anisotropy = maxAniso;
     irisTexture.anisotropy = maxAniso;
+    bluePlateTex.anisotropy = maxAniso;
 
     const furMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: furTextures.colorMap,
       bumpMap: furTextures.bumpMap,
-      bumpScale: 0.009,
+      bumpScale: 0.0085,
       roughnessMap: furTextures.roughnessMap,
-      roughness: 0.66,
+      roughness: 0.62,
       metalness: 0.0,
-      sheen: 1.0,
-      sheenRoughness: 0.4,
-      sheenColor: new THREE.Color(0xe6f2ff),
+      sheen: 0.95,
+      sheenRoughness: 0.42,
+      sheenColor: new THREE.Color(0xe0f2fe),
       clearcoat: 0.05,
-      clearcoatRoughness: 0.78,
-      envMapIntensity: 0.36,
+      clearcoatRoughness: 0.75,
+      envMapIntensity: 0.34,
     });
+    applyLogoRimContour(furMat, 0.46);
 
     const furShadeMat = new THREE.MeshPhysicalMaterial({
-      color: 0xe9f0fa,
+      color: 0xe6eef9,
       map: furTextures.colorMap,
       bumpMap: furTextures.bumpMap,
-      bumpScale: 0.008,
-      roughness: 0.72,
+      bumpScale: 0.007,
+      roughness: 0.7,
       metalness: 0.0,
       sheen: 0.85,
       sheenRoughness: 0.5,
-      sheenColor: new THREE.Color(0xcbd5e1),
-      envMapIntensity: 0.28,
+      sheenColor: new THREE.Color(0xc7dcf7),
+      envMapIntensity: 0.26,
     });
+    applyLogoRimContour(furShadeMat, 0.38);
 
     const noseMat = new THREE.MeshPhysicalMaterial({
       color: 0x151820,
       bumpMap: noseBumpTex,
       bumpScale: 0.011,
-      roughness: 0.3,
+      roughness: 0.26,
       metalness: 0.02,
-      clearcoat: 0.84,
-      clearcoatRoughness: 0.18,
-      envMapIntensity: 0.85,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 0.9,
     });
 
     const cavityMat = new THREE.MeshStandardMaterial({
-      color: 0x070a10,
+      color: 0x06080d,
       roughness: 0.9,
       metalness: 0.0,
     });
 
     const frameMat = new THREE.MeshPhysicalMaterial({
-      color: 0x171b24,
-      roughness: 0.3,
-      metalness: 0.06,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.2,
-      envMapIntensity: 0.72,
+      color: 0x11151d,
+      roughness: 0.26,
+      metalness: 0.08,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 0.78,
     });
 
     const lensMat = new THREE.MeshPhysicalMaterial({
@@ -417,28 +459,28 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
       color: 0x38bdf8,
       bumpMap: fabricBumpTex,
       bumpScale: 0.006,
-      roughness: 0.48,
+      roughness: 0.45,
       metalness: 0.0,
       sheen: 1.0,
-      sheenRoughness: 0.36,
+      sheenRoughness: 0.35,
       sheenColor: new THREE.Color(0xe0f2fe),
-      envMapIntensity: 0.38,
+      envMapIntensity: 0.42,
     });
 
     const scleraMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      roughness: 0.16,
+      roughness: 0.14,
       metalness: 0.0,
       clearcoat: 0.95,
       clearcoatRoughness: 0.05,
-      envMapIntensity: 0.55,
+      envMapIntensity: 0.58,
     });
 
     const irisMat = new THREE.MeshPhysicalMaterial({
       map: irisTexture,
-      roughness: 0.18,
+      roughness: 0.16,
       metalness: 0.02,
-      clearcoat: 0.85,
+      clearcoat: 0.88,
       clearcoatRoughness: 0.06,
     });
 
@@ -453,256 +495,242 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
       opacity: 0.46,
     });
 
-    const atomRingMat = new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.85,
-      roughness: 0.25,
-      metalness: 0.14,
-      clearcoat: 0.7,
+    const outerBlueFrameMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0284c7,
+      emissive: 0x0c4a6e,
+      emissiveIntensity: 0.22,
+      roughness: 0.24,
+      metalness: 0.18,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.12,
     });
 
-    const atomCoreMat = new THREE.MeshPhysicalMaterial({
-      color: 0xfacc15,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 0.8,
-      roughness: 0.22,
-      metalness: 0.12,
+    const plateMat = new THREE.MeshBasicMaterial({
+      map: bluePlateTex,
     });
 
-    const atomElectronMat = new THREE.MeshStandardMaterial({
+    const goldRimMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0x78350f,
+      emissiveIntensity: 0.18,
+      roughness: 0.24,
+      metalness: 0.86,
+    });
+
+    const radarGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    });
+
+    const radarNodeMat = new THREE.MeshStandardMaterial({
       color: 0xe0f2fe,
       emissive: 0x38bdf8,
-      emissiveIntensity: 1.15,
+      emissiveIntensity: 1.25,
       roughness: 0.18,
     });
 
-    // Ground Contact Shadow Oval directly underneath standing paws
-    const shadowMat = new THREE.MeshBasicMaterial({
-      map: shadowTexture,
-      transparent: true,
-      depthWrite: false,
+    // Root Ensemble (tilts slightly with pointer, spins on tap)
+    const ensembleGroup = new THREE.Group();
+    ensembleGroup.position.set(0, 0.02, 0);
+    scene.add(ensembleGroup);
+
+    // A. 3D Squircle Royal-Blue & Gold Peabody Logo Medallion
+    const medallionGroup = new THREE.Group();
+    medallionGroup.position.set(0, 0.0, -0.34);
+    ensembleGroup.add(medallionGroup);
+
+    const outerShape = createRoundedRectShape(1.66, 1.66, 0.36);
+    const outerGeo = new THREE.ExtrudeGeometry(outerShape, {
+      depth: 0.09,
+      bevelEnabled: true,
+      bevelThickness: 0.035,
+      bevelSize: 0.032,
+      bevelSegments: 5,
+      curveSegments: 24,
     });
-    const groundShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.38), shadowMat);
-    groundShadow.position.set(0.02, -1.12, -0.02);
-    groundShadow.rotation.x = -Math.PI / 2.25;
-    scene.add(groundShadow);
+    outerGeo.center();
+    const outerBadgeMesh = new THREE.Mesh(outerGeo, outerBlueFrameMat);
+    outerBadgeMesh.position.z = -0.05;
+    medallionGroup.add(outerBadgeMesh);
 
-    // Root Character Group (standing upright)
+    const innerPlateShape = createRoundedRectShape(1.42, 1.42, 0.27);
+    const innerPlateGeo = new THREE.ShapeGeometry(innerPlateShape, 24);
+    // Normalize UV coordinates to [0..1] for radial gradient + radar texture
+    const posAttr = innerPlateGeo.attributes.position;
+    const uvs = new Float32Array(posAttr.count * 2);
+    for (let i = 0; i < posAttr.count; i++) {
+      uvs[i * 2] = (posAttr.getX(i) + 0.71) / 1.42;
+      uvs[i * 2 + 1] = (posAttr.getY(i) + 0.71) / 1.42;
+    }
+    innerPlateGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    const innerPlateMesh = new THREE.Mesh(innerPlateGeo, plateMat);
+    innerPlateMesh.position.z = 0.032;
+    medallionGroup.add(innerPlateMesh);
+
+    // Metallic Gold/Amber Inner Frame matching the Peabody logo border
+    const goldRimOuter = createRoundedRectShape(1.48, 1.48, 0.295);
+    const goldRimHole = createRoundedRectShape(1.38, 1.38, 0.255);
+    goldRimOuter.holes.push(goldRimHole);
+    const goldRimGeo = new THREE.ExtrudeGeometry(goldRimOuter, {
+      depth: 0.04,
+      bevelEnabled: true,
+      bevelThickness: 0.012,
+      bevelSize: 0.01,
+      bevelSegments: 3,
+      curveSegments: 24,
+    });
+    goldRimGeo.center();
+    const goldRimMesh = new THREE.Mesh(goldRimGeo, goldRimMat);
+    goldRimMesh.position.z = 0.055;
+    medallionGroup.add(goldRimMesh);
+
+    // Orbiting 3D Cyan Physics Nodes & Ring inside the Medallion
+    const radarOrbitGroup = new THREE.Group();
+    radarOrbitGroup.position.set(0, 0.02, 0.055);
+    medallionGroup.add(radarOrbitGroup);
+
+    const radarTiltRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.55, 0.009, 10, 72),
+      radarGlowMat
+    );
+    radarTiltRing.scale.set(1.0, 0.54, 1.0);
+    radarTiltRing.rotation.set(0.14, 0.06, -0.48);
+    radarOrbitGroup.add(radarTiltRing);
+
+    const radarFlatRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.432, 64),
+      radarGlowMat
+    );
+    radarOrbitGroup.add(radarFlatRing);
+
+    const radarTiltNodes: Array<{ mesh: THREE.Mesh; phase: number; speed: number }> = [];
+    const radarFlatNodes: Array<{ mesh: THREE.Mesh; phase: number; speed: number }> = [];
+    const nodeGeo = new THREE.SphereGeometry(0.024, 14, 12);
+
+    [0.2, Math.PI + 0.2].forEach((phase) => {
+      const nMesh = new THREE.Mesh(nodeGeo, radarNodeMat);
+      radarTiltRing.add(nMesh);
+      radarTiltNodes.push({ mesh: nMesh, phase, speed: 0.55 });
+    });
+
+    [0.9, 2.5, 4.1, 5.6].forEach((phase) => {
+      const nMesh = new THREE.Mesh(nodeGeo, radarNodeMat);
+      radarFlatRing.add(nMesh);
+      radarFlatNodes.push({ mesh: nMesh, phase, speed: -0.35 });
+    });
+
+    // B. 3D Mr. Peabody Bust (exact chest-up pose from dog-logo.jpg!)
     const mascotGroup = new THREE.Group();
-    mascotGroup.position.set(0.02, 0.0, 0);
-    scene.add(mascotGroup);
+    mascotGroup.position.set(0.05, -0.01, -0.02);
+    ensembleGroup.add(mascotGroup);
 
-    // 1. Sleek Upright Standing Torso + Connected Neck Spine
+    // Chest-up bust torso seated flush against the lower golden medallion rim
     const torsoGroup = new THREE.Group();
     mascotGroup.add(torsoGroup);
 
     const torsoProfile = [
-      new THREE.Vector2(0.0, -0.60),
-      new THREE.Vector2(0.24, -0.58),
-      new THREE.Vector2(0.28, -0.49),
-      new THREE.Vector2(0.26, -0.34),
-      new THREE.Vector2(0.22, -0.18),
-      new THREE.Vector2(0.18, -0.06),
-      new THREE.Vector2(0.185, 0.06),
-      new THREE.Vector2(0.14, 0.13),
-      new THREE.Vector2(0.0, 0.14),
+      new THREE.Vector2(0.0, -0.71),
+      new THREE.Vector2(0.32, -0.71),
+      new THREE.Vector2(0.325, -0.56),
+      new THREE.Vector2(0.305, -0.42),
+      new THREE.Vector2(0.275, -0.28),
+      new THREE.Vector2(0.22, -0.16),
+      new THREE.Vector2(0.165, -0.07),
+      new THREE.Vector2(0.142, 0.03),
+      new THREE.Vector2(0.105, 0.11),
+      new THREE.Vector2(0.0, 0.13),
     ];
     const torsoMesh = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 44), furMat);
-    torsoMesh.scale.set(0.98, 1.0, 0.92);
+    torsoMesh.scale.set(0.96, 1.0, 0.72);
     torsoGroup.add(torsoMesh);
 
-    // Neck collar blend sphere
     const neckBlendCollar = new THREE.Mesh(
-      new THREE.SphereGeometry(0.21, 28, 22),
+      new THREE.SphereGeometry(0.16, 26, 20),
       furShadeMat
     );
-    neckBlendCollar.scale.set(0.95, 0.72, 0.95);
-    neckBlendCollar.position.set(0, -0.04, 0.01);
+    neckBlendCollar.scale.set(0.96, 0.7, 0.96);
+    neckBlendCollar.position.set(0, -0.03, 0.01);
     torsoGroup.add(neckBlendCollar);
 
-    // Happy Beagle Tail anchored at back-right hip
-    const tailPivot = new THREE.Group();
-    tailPivot.position.set(0.12, -0.49, -0.2);
-    torsoGroup.add(tailPivot);
+    // Raised Pointing Arm & "Aha!" Index Finger (viewer left, matching dog-logo.jpg)
+    const pointingArmGroup = new THREE.Group();
+    torsoGroup.add(pointingArmGroup);
 
-    const tailCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0.08, 0.06, -0.08),
-      new THREE.Vector3(0.15, 0.18, -0.11),
-      new THREE.Vector3(0.17, 0.28, -0.08),
+    const leftShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.105, 18, 16), furMat);
+    leftShoulder.position.set(-0.22, -0.32, 0.0);
+    pointingArmGroup.add(leftShoulder);
+
+    const pointingArmCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.22, -0.32, 0.0),
+      new THREE.Vector3(-0.36, -0.46, 0.08),
+      new THREE.Vector3(-0.49, -0.40, 0.14),
+      new THREE.Vector3(-0.54, -0.22, 0.19),
     ]);
-    const tailShaft = new THREE.Mesh(
-      new THREE.TubeGeometry(tailCurve, 18, 0.044, 14, false),
-      furMat
-    );
-    tailPivot.add(tailShaft);
-
-    const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 12), furMat);
-    tailTip.position.set(0.17, 0.28, -0.08);
-    tailPivot.add(tailTip);
-
-    // 2. Upright Standing Beagle Legs & Planted Puppy Paws
-    const legColumnProfile = [
-      new THREE.Vector2(0.0, 0.03),
-      new THREE.Vector2(0.115, 0.0),
-      new THREE.Vector2(0.105, -0.14),
-      new THREE.Vector2(0.082, -0.32),
-      new THREE.Vector2(0.066, -0.48),
-      new THREE.Vector2(0.072, -0.54),
-      new THREE.Vector2(0.0, -0.55),
-    ];
-    const sharedLegGeo = new THREE.LatheGeometry(legColumnProfile, 26);
-
-    const buildStandingLeg = (side: -1 | 1, hipZ: number, yawOut: number) => {
-      const legGroup = new THREE.Group();
-      legGroup.position.set(side * 0.14, -0.52, hipZ);
-      legGroup.rotation.y = yawOut;
-      torsoGroup.add(legGroup);
-
-      const hipSocket = new THREE.Mesh(new THREE.SphereGeometry(0.115, 18, 16), furMat);
-      legGroup.add(hipSocket);
-
-      const legColumn = new THREE.Mesh(sharedLegGeo, furMat);
-      legColumn.rotation.x = 0.03;
-      legGroup.add(legColumn);
-
-      const footGroup = new THREE.Group();
-      footGroup.position.set(0, -0.54, 0.065);
-      legGroup.add(footGroup);
-
-      const footBase = new THREE.Mesh(new THREE.SphereGeometry(0.115, 22, 18), furMat);
-      footBase.scale.set(0.94, 0.44, 1.38);
-      footGroup.add(footBase);
-
-      // 3 sculpted rounded puppy toes at front of standing paw
-      const toeOffsets = [-0.045, 0, 0.045];
-      toeOffsets.forEach((tx, idx) => {
-        const toe = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 12), furMat);
-        toe.scale.set(0.85, 0.72, 1.12);
-        toe.position.set(tx, -0.012, idx === 1 ? 0.135 : 0.118);
-        footGroup.add(toe);
-      });
-
-      return legGroup;
-    };
-
-    const leftLegGroup = buildStandingLeg(-1, 0.02, 0.22);
-    const rightLegGroup = buildStandingLeg(1, -0.02, -0.2);
-
-    // 3. Standing Front Arms & Open Cupped Paws Holding/Floating the Physics Atom
-    const handsPivot = new THREE.Group();
-    handsPivot.position.set(-0.02, -0.26, 0.06);
-    torsoGroup.add(handsPivot);
-
-    const leftShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.1, 18, 16), furMat);
-    leftShoulder.position.set(-0.21, 0.06, -0.02);
-    handsPivot.add(leftShoulder);
-
-    const leftArmCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.21, 0.06, -0.02),
-      new THREE.Vector3(-0.31, -0.1, 0.12),
-      new THREE.Vector3(-0.27, -0.12, 0.32),
-      new THREE.Vector3(-0.19, -0.04, 0.46),
-    ]);
-    handsPivot.add(
-      new THREE.Mesh(new THREE.TubeGeometry(leftArmCurve, 28, 0.074, 16, false), furMat)
+    pointingArmGroup.add(
+      new THREE.Mesh(new THREE.TubeGeometry(pointingArmCurve, 28, 0.072, 16, false), furMat)
     );
 
-    const leftHand = new THREE.Group();
-    leftHand.position.set(-0.18, -0.03, 0.48);
-    leftHand.rotation.set(-0.28, 0.34, -0.24);
-    handsPivot.add(leftHand);
+    const pointingHand = new THREE.Group();
+    pointingHand.position.set(-0.545, -0.175, 0.205);
+    pointingHand.rotation.set(0.08, 0.22, 0.22);
+    pointingArmGroup.add(pointingHand);
 
-    const leftPalm = new THREE.Mesh(new THREE.SphereGeometry(0.096, 22, 18), furMat);
-    leftPalm.scale.set(0.95, 0.65, 1.15);
-    leftHand.add(leftPalm);
+    const palmSphere = new THREE.Mesh(new THREE.SphereGeometry(0.088, 22, 18), furMat);
+    palmSphere.scale.set(0.9, 1.05, 0.85);
+    pointingHand.add(palmSphere);
 
-    const leftThumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.055, 8, 12), furMat);
-    leftThumb.position.set(0.056, 0.028, 0.054);
-    leftThumb.rotation.set(0.4, 0, -0.5);
-    leftHand.add(leftThumb);
+    // Upright pointing index finger
+    const indexFinger = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.135, 10, 14), furMat);
+    indexFinger.position.set(-0.012, 0.115, 0.015);
+    indexFinger.rotation.z = 0.08;
+    pointingHand.add(indexFinger);
 
-    const rightShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.1, 18, 16), furMat);
-    rightShoulder.position.set(0.21, 0.06, -0.04);
-    handsPivot.add(rightShoulder);
+    // Curled fingers & thumb
+    const curledFinger1 = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 12), furMat);
+    curledFinger1.scale.set(0.95, 1.15, 0.9);
+    curledFinger1.position.set(0.045, 0.028, 0.035);
+    pointingHand.add(curledFinger1);
 
-    const rightArmCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.21, 0.06, -0.04),
-      new THREE.Vector3(0.29, -0.1, 0.1),
-      new THREE.Vector3(0.24, -0.12, 0.3),
-      new THREE.Vector3(0.15, -0.04, 0.46),
+    const curledFinger2 = new THREE.Mesh(new THREE.SphereGeometry(0.035, 14, 12), furMat);
+    curledFinger2.scale.set(0.95, 1.1, 0.9);
+    curledFinger2.position.set(0.048, -0.022, 0.032);
+    pointingHand.add(curledFinger2);
+
+    const thumbMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.055, 8, 12), furMat);
+    thumbMesh.position.set(-0.052, 0.018, 0.04);
+    thumbMesh.rotation.set(0.3, 0.2, 0.45);
+    pointingHand.add(thumbMesh);
+
+    // Right arm tucked casually behind his back (matching dog-logo.jpg)
+    const backArmCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.22, -0.31, -0.02),
+      new THREE.Vector3(0.35, -0.44, -0.09),
+      new THREE.Vector3(0.24, -0.55, -0.18),
     ]);
-    handsPivot.add(
-      new THREE.Mesh(new THREE.TubeGeometry(rightArmCurve, 28, 0.074, 16, false), furMat)
+    torsoGroup.add(
+      new THREE.Mesh(new THREE.TubeGeometry(backArmCurve, 22, 0.07, 14, false), furMat)
     );
 
-    const rightHand = new THREE.Group();
-    rightHand.position.set(0.14, -0.03, 0.48);
-    rightHand.rotation.set(-0.28, -0.34, 0.24);
-    handsPivot.add(rightHand);
-
-    const rightPalm = new THREE.Mesh(new THREE.SphereGeometry(0.096, 22, 18), furMat);
-    rightPalm.scale.set(0.95, 0.65, 1.15);
-    rightHand.add(rightPalm);
-
-    const rightThumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.055, 8, 12), furMat);
-    rightThumb.position.set(-0.056, 0.028, 0.054);
-    rightThumb.rotation.set(0.4, 0, 0.5);
-    rightHand.add(rightThumb);
-
-    // Floating 3D Physics Atom Levitating Above His Open Paws
-    const physicsSymbolGroup = new THREE.Group();
-    physicsSymbolGroup.position.set(-0.02, 0.14, 0.54);
-    handsPivot.add(physicsSymbolGroup);
-
-    const nucleusMesh = new THREE.Mesh(new THREE.SphereGeometry(0.065, 24, 18), atomCoreMat);
-    physicsSymbolGroup.add(nucleusMesh);
-
-    const orbitRotations: Array<[number, number, number]> = [
-      [0.35, 0.1, 0.45],
-      [0.35, 0.1, -0.55],
-      [1.25, 0.25, 0.05],
-    ];
-    const electrons: Array<{ mesh: THREE.Mesh; phase: number; speed: number }> = [];
-
-    orbitRotations.forEach(([rx, ry, rz], idx) => {
-      const ringHolder = new THREE.Group();
-      ringHolder.rotation.set(rx, ry, rz);
-      physicsSymbolGroup.add(ringHolder);
-
-      const ringGeo = new THREE.TorusGeometry(0.21, 0.014, 14, 52);
-      ringGeo.scale(1.18, 0.56, 1.0);
-      ringHolder.add(new THREE.Mesh(ringGeo, atomRingMat));
-
-      const electron = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 10), atomElectronMat);
-      ringHolder.add(electron);
-
-      electrons.push({
-        mesh: electron,
-        phase: idx * ((Math.PI * 2) / 3),
-        speed: 2.3 + idx * 0.45,
-      });
-    });
-
-    // 4. Plush Sky-Blue Velvet Bow Tie Snug at Standing Collar
+    // Plush Sky-Blue Velvet Bow Tie right at collar
     const bowTieGroup = new THREE.Group();
-    bowTieGroup.position.set(-0.03, -0.1, 0.2);
-    bowTieGroup.rotation.set(0.1, -0.32, 0.02);
+    bowTieGroup.position.set(-0.04, -0.145, 0.22);
+    bowTieGroup.rotation.set(0.08, -0.32, 0.02);
     torsoGroup.add(bowTieGroup);
 
     const createBowWingGeo = (dir: 1 | -1) => {
       const s = new THREE.Shape();
-      s.moveTo(0.018 * dir, 0.02);
-      s.bezierCurveTo(0.105 * dir, 0.088, 0.175 * dir, 0.106, 0.185 * dir, 0.048);
-      s.bezierCurveTo(0.195 * dir, 0.0, 0.195 * dir, -0.04, 0.175 * dir, -0.078);
-      s.bezierCurveTo(0.155 * dir, -0.116, 0.09 * dir, -0.078, 0.018 * dir, -0.02);
+      s.moveTo(0.016 * dir, 0.018);
+      s.bezierCurveTo(0.105 * dir, 0.086, 0.172 * dir, 0.102, 0.182 * dir, 0.046);
+      s.bezierCurveTo(0.19 * dir, 0.0, 0.19 * dir, -0.038, 0.172 * dir, -0.076);
+      s.bezierCurveTo(0.152 * dir, -0.114, 0.088 * dir, -0.076, 0.016 * dir, -0.018);
       s.closePath();
       const geo = new THREE.ExtrudeGeometry(s, {
-        depth: 0.055,
+        depth: 0.054,
         bevelEnabled: true,
-        bevelThickness: 0.022,
-        bevelSize: 0.017,
+        bevelThickness: 0.02,
+        bevelSize: 0.015,
         bevelSegments: 5,
         curveSegments: 20,
       });
@@ -711,32 +739,33 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     };
 
     const bowLeft = new THREE.Mesh(createBowWingGeo(-1), bowTieMat);
-    bowLeft.position.set(-0.1, 0, 0);
+    bowLeft.position.set(-0.096, 0, 0);
     bowLeft.rotation.y = 0.16;
     bowTieGroup.add(bowLeft);
 
     const bowRight = new THREE.Mesh(createBowWingGeo(1), bowTieMat);
-    bowRight.position.set(0.1, 0, 0);
+    bowRight.position.set(0.096, 0, 0);
     bowRight.rotation.y = -0.16;
     bowTieGroup.add(bowRight);
 
-    const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 24, 18), bowTieMat);
+    const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(0.058, 24, 18), bowTieMat);
     bowKnot.scale.set(0.92, 0.88, 0.88);
-    bowKnot.position.set(0, 0, 0.02);
+    bowKnot.position.set(0, 0, 0.018);
     bowTieGroup.add(bowKnot);
 
-    // 5. Seamlessly Connected Mr. Peabody Head (pivots at neck top y = -0.03)
-    const headBaseRotY = -0.36;
+    // C. Sculpted Mr. Peabody Head matching dog-logo.jpg silhouette
+    const headBaseRotY = -0.4;
     const headBaseRotX = 0.03;
     const headGroup = new THREE.Group();
-    headGroup.position.set(0.0, -0.03, 0.0);
+    headGroup.position.set(0.02, 0.01, 0.02);
+    headGroup.scale.set(0.68, 0.68, 0.68);
     headGroup.rotation.set(headBaseRotX, headBaseRotY, 0.02);
     mascotGroup.add(headGroup);
 
     const craniumProfile = [
       new THREE.Vector2(0.0, -0.08),
-      new THREE.Vector2(0.195, -0.06),
-      new THREE.Vector2(0.26, 0.04),
+      new THREE.Vector2(0.205, -0.06),
+      new THREE.Vector2(0.265, 0.04),
       new THREE.Vector2(0.315, 0.2),
       new THREE.Vector2(0.325, 0.42),
       new THREE.Vector2(0.312, 0.66),
@@ -749,7 +778,6 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     cranium.scale.set(0.98, 1.0, 1.03);
     headGroup.add(cranium);
 
-    // Sculpted Hair Crest Swoop + Crown Strands
     const tuftGroup = new THREE.Group();
     tuftGroup.position.set(0, 1.01, 0.02);
     headGroup.add(tuftGroup);
@@ -797,7 +825,6 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     backTuft2.rotation.set(-0.1, -0.2, -0.68);
     tuftGroup.add(backTuft2);
 
-    // Smooth Connected Snout, Cheekbones & Chin
     const snoutBridge = new THREE.Mesh(new THREE.SphereGeometry(0.255, 34, 26), furMat);
     snoutBridge.scale.set(0.95, 0.76, 1.56);
     snoutBridge.position.set(0, 0.32, 0.42);
@@ -824,7 +851,6 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     jawUnder.position.set(0, 0.145, 0.4);
     headGroup.add(jawUnder);
 
-    // Big Moist DreamWorks Beagle Nose
     const noseGroup = new THREE.Group();
     noseGroup.position.set(0, 0.43, 0.835);
     noseGroup.rotation.x = -0.18;
@@ -844,7 +870,6 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     nostrilR.position.set(0.066, -0.04, 0.104);
     noseGroup.add(nostrilR);
 
-    // Sweeping Smile, Dimple & Lip Crease
     const smileCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.02, 0.168, 0.775),
       new THREE.Vector3(0.088, 0.158, 0.735),
@@ -873,7 +898,7 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
       new THREE.Mesh(new THREE.TubeGeometry(lipCreaseCurve, 12, 0.01, 8, false), frameMat)
     );
 
-    // DreamWorks Glossy Hazel Eyes + Articulated Lids
+    // Confident Glossy Onyx Eyes with White Catchlights
     const leftEyeGroup = new THREE.Group();
     leftEyeGroup.position.set(-0.14, 0.62, 0.285);
     leftEyeGroup.rotation.y = -0.18;
@@ -890,7 +915,7 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     leftIris.position.set(0.0, -0.008, 0.066);
     leftPupilGroup.add(leftIris);
 
-    const leftPupil = new THREE.Mesh(new THREE.SphereGeometry(0.032, 18, 14), cavityMat);
+    const leftPupil = new THREE.Mesh(new THREE.SphereGeometry(0.038, 18, 14), cavityMat);
     leftPupil.scale.set(1, 1, 0.35);
     leftPupil.position.set(0.0, -0.008, 0.064);
     leftPupilGroup.add(leftPupil);
@@ -911,7 +936,7 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     leftLid.rotation.set(0.24, 0, 0.06);
     leftEyeGroup.add(leftLid);
 
-    // Right Eye (Winking eye)
+    // Right Eye
     const rightEyeGroup = new THREE.Group();
     rightEyeGroup.position.set(0.15, 0.62, 0.285);
     rightEyeGroup.rotation.y = 0.18;
@@ -931,7 +956,7 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     rightIris.position.set(-0.004, -0.008, 0.074);
     rightPupilGroup.add(rightIris);
 
-    const rightPupil = new THREE.Mesh(new THREE.SphereGeometry(0.035, 18, 14), cavityMat);
+    const rightPupil = new THREE.Mesh(new THREE.SphereGeometry(0.042, 18, 14), cavityMat);
     rightPupil.scale.set(1, 1, 0.35);
     rightPupil.position.set(-0.004, -0.008, 0.071);
     rightPupilGroup.add(rightPupil);
@@ -978,7 +1003,6 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     cheekBlush.position.set(0.03, -0.092, 0.058);
     rightWinkGroup.add(cheekBlush);
 
-    // Expressive Eyebrows
     const leftBrowGroup = new THREE.Group();
     leftBrowGroup.position.set(-0.14, 0.83, 0.282);
     headGroup.add(leftBrowGroup);
@@ -1021,7 +1045,7 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
       )
     );
 
-    // Iconic Round Horn-Rimmed Glasses
+    // Signature Round Black Horn-Rimmed Glasses
     const glassesGroup = new THREE.Group();
     headGroup.add(glassesGroup);
 
@@ -1087,7 +1111,7 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     rightTemple.rotation.set(0, Math.PI / 2 - 0.08, -0.08);
     glassesGroup.add(rightTemple);
 
-    // Floppy Beagle Ear Anchored into Skull
+    // Floppy Beagle Ear on the Right
     const earPivot = new THREE.Group();
     earPivot.position.set(0.298, 0.69, -0.02);
     headGroup.add(earPivot);
@@ -1126,7 +1150,6 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     });
     resizeObserver.observe(container);
 
-    // Standing DreamWorks Animation Loop (Zero allocations per frame)
     const clock = new THREE.Clock();
     let disposed = false;
     let frameId = 0;
@@ -1144,7 +1167,6 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
     let spinAngle = 0;
     let bounceOffset = 0;
     let bounceVel = 0;
-    let atomPhase = 0;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1181,7 +1203,7 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
       }
 
       if (bounceImpulseRef.current > 0) {
-        bounceVel += bounceImpulseRef.current * 1.9;
+        bounceVel += bounceImpulseRef.current * 1.8;
         bounceImpulseRef.current = 0;
       }
       const bounceSpringForce = -115 * bounceOffset - 12 * bounceVel;
@@ -1210,24 +1232,19 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
         ((blinkCycle >= 4.6 && blinkCycle <= 4.74) || (blinkCycle >= 4.86 && blinkCycle <= 4.98));
       blinkBlend = THREE.MathUtils.damp(blinkBlend, autoBlink ? 1 : 0, 28, dt);
 
-      const curiousGlanceDown =
-        !hoveredRef.current && !reducedMotion ? Math.max(0, Math.sin(t * 0.85)) * 0.35 : 0;
-
-      const targetYaw = hoveredRef.current ? pointerTargetRef.current.x * 0.28 : 0;
-      const targetPitch = hoveredRef.current
-        ? pointerTargetRef.current.y * 0.16
-        : curiousGlanceDown * 0.22;
+      const targetYaw = hoveredRef.current ? pointerTargetRef.current.x * 0.25 : 0;
+      const targetPitch = hoveredRef.current ? pointerTargetRef.current.y * 0.14 : 0;
       const prevYaw = lookYaw;
       lookYaw = THREE.MathUtils.damp(lookYaw, targetYaw, 8.5, dt);
       lookPitch = THREE.MathUtils.damp(lookPitch, targetPitch, 8.5, dt);
       const yawDelta = (lookYaw - prevYaw) / Math.max(dt, 0.001);
 
       const earTargetZ =
-        Math.sin(t * 2.1 - 0.65) * 0.08 - yawDelta * 0.05 + winkBlend * 0.05;
+        Math.sin(t * 2.1 - 0.65) * 0.075 - yawDelta * 0.045 + winkBlend * 0.05;
       earVelZ += (-82 * (earLagZ - earTargetZ) - 9.5 * earVelZ) * dt;
       earLagZ += earVelZ * dt;
 
-      const earTargetX = Math.cos(t * 1.8) * 0.045 + Math.abs(bounceVel) * 0.04;
+      const earTargetX = Math.cos(t * 1.8) * 0.04 + Math.abs(bounceVel) * 0.035;
       earVelX += (-78 * (earLagX - earTargetX) - 9 * earVelX) * dt;
       earLagX += earVelX * dt;
 
@@ -1236,41 +1253,25 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
       bowLagZ += bowVelZ * dt;
 
       if (!reducedMotion) {
-        // Standing weight-shift + playful celebratory hop above ground shadow
-        const hopY = Math.max(0, bounceOffset) * 0.14 + Math.max(0, Math.sin(t * 2.2)) * 0.015;
-        mascotGroup.position.y = hopY;
-        mascotGroup.rotation.z = Math.sin(t * 1.35) * 0.022;
-        mascotGroup.rotation.y = Math.sin(t * 0.95) * 0.065 + spinAngle;
+        const floatY = 0.02 + Math.sin(t * 1.85) * 0.022 + Math.max(0, bounceOffset) * 0.07;
+        ensembleGroup.position.y = floatY;
+        ensembleGroup.rotation.y = lookYaw * 0.55 + Math.sin(t * 0.85) * 0.055 + spinAngle;
+        ensembleGroup.rotation.x = lookPitch * 0.45 + Math.sin(t * 1.35) * 0.025;
 
-        // Subtle standing knee/ankle rhythm & jump leg flex
-        leftLegGroup.rotation.x = Math.sin(t * 2.2) * 0.025 + Math.max(0, bounceOffset) * 0.18;
-        rightLegGroup.rotation.x = -Math.sin(t * 2.2) * 0.025 + Math.max(0, bounceOffset) * 0.15;
+        const breath = Math.sin(t * 2.15 - 0.5) * 0.015;
+        torsoMesh.scale.set(0.96 + breath, 1.0 - breath * 0.3, 0.72 + breath);
 
-        const shadowScale = THREE.MathUtils.clamp(1 - hopY * 1.25, 0.72, 1.05);
-        groundShadow.scale.set(shadowScale, shadowScale, 1);
+        pointingArmGroup.rotation.z = Math.sin(t * 2.2) * 0.035 + winkBlend * 0.04;
+        pointingHand.rotation.z = 0.22 + Math.sin(t * 2.6 + 0.4) * 0.045;
 
-        // Breathing chest expansion
-        const breath = Math.sin(t * 2.15 - 0.5) * 0.018;
-        torsoMesh.scale.set(0.98 + breath, 1.0 - breath * 0.4, 0.92 + breath);
-
-        // Happy beagle tail wag (faster when hovered or winking!)
-        const wagFreq = hoveredRef.current || wantsWink ? 9.5 : 5.8;
-        tailPivot.rotation.z = Math.sin(t * wagFreq) * 0.22;
-        tailPivot.rotation.y = Math.cos(t * wagFreq * 0.5) * 0.14;
-
-        // Front arms gently cradling & conducting the floating Physics Atom
-        handsPivot.rotation.x = Math.sin(t * 2.15 + 0.2) * 0.05 + bounceOffset * 0.08;
-        leftHand.position.y = -0.03 + Math.sin(t * 2.4) * 0.015;
-        rightHand.position.y = -0.03 + Math.sin(t * 2.4 + 0.9) * 0.015;
-
-        atomPhase += dt * (1.0 + winkBlend * 1.8);
-        physicsSymbolGroup.position.y = 0.14 + Math.sin(t * 2.55 + 1.0) * 0.038;
-        physicsSymbolGroup.rotation.y = atomPhase * 0.9;
-        physicsSymbolGroup.rotation.z = Math.sin(atomPhase * 0.65) * 0.14;
-
-        electrons.forEach((e) => {
-          const a = atomPhase * e.speed + e.phase;
-          e.mesh.position.set(Math.cos(a) * 0.21 * 1.18, Math.sin(a) * 0.21 * 0.56, 0);
+        radarTiltRing.rotation.z = -0.48 + Math.sin(t * 0.6) * 0.08;
+        radarTiltNodes.forEach((n) => {
+          const a = t * n.speed + n.phase;
+          n.mesh.position.set(Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0);
+        });
+        radarFlatNodes.forEach((n) => {
+          const a = t * n.speed + n.phase;
+          n.mesh.position.set(Math.cos(a) * 0.426, Math.sin(a) * 0.426, 0);
         });
 
         earPivot.rotation.z = earLagZ;
@@ -1280,18 +1281,18 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
       }
 
       headGroup.rotation.y =
-        headBaseRotY + lookYaw + (reducedMotion ? 0 : Math.sin(t * 1.05) * 0.055);
+        headBaseRotY + lookYaw * 0.6 + (reducedMotion ? 0 : Math.sin(t * 1.05) * 0.045);
       headGroup.rotation.x =
         headBaseRotX +
-        lookPitch +
-        winkBlend * 0.065 +
-        (reducedMotion ? 0 : Math.sin(t * 2.15) * 0.025);
+        lookPitch * 0.5 +
+        winkBlend * 0.055 +
+        (reducedMotion ? 0 : Math.sin(t * 2.15) * 0.02);
       headGroup.rotation.z =
-        0.02 - winkBlend * 0.06 + (reducedMotion ? 0 : Math.sin(t * 1.35 + 0.7) * 0.03);
+        0.02 - winkBlend * 0.05 + (reducedMotion ? 0 : Math.sin(t * 1.35 + 0.7) * 0.025);
 
       if (!reducedMotion) {
-        const glanceX = Math.sin(t * 1.45) * 0.008 + lookYaw * 0.03;
-        const glanceY = -lookPitch * 0.035;
+        const glanceX = Math.sin(t * 1.45) * 0.008 + lookYaw * 0.028;
+        const glanceY = -lookPitch * 0.03;
         leftPupilGroup.position.set(glanceX, glanceY, 0);
         rightPupilGroup.position.set(glanceX, glanceY, 0);
       }
@@ -1360,7 +1361,7 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
       noseBumpTex.dispose();
       fabricBumpTex.dispose();
       irisTexture.dispose();
-      shadowTexture.dispose();
+      bluePlateTex.dispose();
       envTarget.dispose();
       renderer.dispose();
       container.innerHTML = '';
@@ -1369,9 +1370,11 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
 
   if (webglFailed) {
     return (
-      <span className="inline-flex h-52 w-44 sm:h-64 sm:w-56 items-center justify-center rounded-full text-4xl font-bold text-[#007AFF]">
-        🐾
-      </span>
+      <img
+        src={`${import.meta.env.BASE_URL}isipagham-icon-192.png`}
+        alt="Mr. Peabody IsipAgham mascot"
+        className="h-36 w-36 sm:h-40 sm:w-40 rounded-[28px] object-contain"
+      />
     );
   }
 
@@ -1395,13 +1398,13 @@ export const GizmoWinkingMascot: React.FC<GizmoWinkingMascotProps> = ({
       }}
       data-sound="tab"
       data-cursor="Wink!"
-      aria-label="Standing Mr. Peabody mascot holding a floating physics atom — tap to wink"
-      title="Tap to jump, wink & spin!"
+      aria-label="3D Mr. Peabody IsipAgham mascot emblem — tap to wink and spin"
+      title="Tap to wink & spin!"
       className={`group relative inline-flex items-center justify-center bg-transparent border-0 p-0 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#007AFF]/25 rounded-3xl cursor-pointer select-none ${className}`}
     >
       <div
         ref={mountRef}
-        className="w-44 h-52 sm:w-56 sm:h-64 overflow-visible"
+        className="w-44 h-44 sm:w-48 sm:h-48 lg:w-52 lg:h-52 overflow-visible"
         aria-hidden="true"
       />
     </button>

@@ -14,34 +14,17 @@ import { ALL_LESSONS, COURSES_META, getLessonsByCourse } from '../data/lessons';
 import type { PhysicsCourse } from '../types';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { CourseDropdown, type CourseDropdownOption } from '../components/ui/CourseDropdown';
+import {
+  CourseDropdown,
+  type CourseDropdownOption,
+} from '../components/ui/CourseDropdown';
 import { MathInline } from '../components/ui/MathText';
+import { OfflineBanner } from '../components/ui/OfflineBanner';
 import { PageHeader } from '../components/ui/PageHeader';
 import { QuickFormulasView } from '../components/study/QuickFormulasView';
 
 type LearnHubTab = 'lessons' | 'formulas';
 type CourseFilter = 'All' | PhysicsCourse;
-
-const LESSON_COURSE_SUBTITLES: Record<PhysicsCourse, string> = {
-  'Physics 1': 'Kinematics, Dynamics & SHM',
-  'Physics 2': 'Gravity, Fluids & Thermodynamics',
-  'Physics 3': 'Electricity & Electromagnetism',
-};
-
-const LESSON_COURSE_OPTIONS: CourseDropdownOption<CourseFilter>[] = [
-  {
-    value: 'All',
-    label: 'All Courses',
-    count: ALL_LESSONS.length,
-    subtitle: 'Physics 1, 2, and 3 modules',
-  },
-  ...COURSES_META.map((c) => ({
-    value: c.course as CourseFilter,
-    label: c.course,
-    count: getLessonsByCourse(c.course).length,
-    subtitle: LESSON_COURSE_SUBTITLES[c.course],
-  })),
-];
 
 const COURSE_BAR_COLOR: Record<PhysicsCourse, string> = {
   'Physics 1': 'bg-[#007AFF] dark:bg-sky-400',
@@ -91,6 +74,28 @@ export const LessonsPage: React.FC = () => {
     () => ALL_LESSONS.filter((l) => completedSet.has(l.id)).length,
     [completedSet]
   );
+
+  const lessonCourseOptions = useMemo<CourseDropdownOption<CourseFilter>[]>(() => {
+    const courseSubtitles: Record<PhysicsCourse, string> = {
+      'Physics 1': 'Kinematics, Dynamics & SHM',
+      'Physics 2': 'Gravity, Fluids & Thermodynamics',
+      'Physics 3': 'Electricity & Electromagnetism',
+    };
+    return [
+      {
+        value: 'All',
+        label: 'All Courses',
+        subtitle: 'Physics 1, 2, and 3 lessons',
+        count: ALL_LESSONS.length,
+      },
+      ...COURSES_META.map((c) => ({
+        value: c.course as CourseFilter,
+        label: c.course,
+        subtitle: courseSubtitles[c.course],
+        count: getLessonsByCourse(c.course).length,
+      })),
+    ];
+  }, []);
 
   const nextLesson = useMemo(() => {
     const pool =
@@ -247,11 +252,10 @@ export const LessonsPage: React.FC = () => {
         {hubTab === 'lessons' && (
           <CourseDropdown
             value={courseFilter}
-            options={LESSON_COURSE_OPTIONS}
+            options={lessonCourseOptions}
             onChange={(val) => selectCourse(val)}
             prefixLabel="Course"
             ariaLabel="Filter lessons by course"
-            align="right"
             className="sm:w-72"
           />
         )}
@@ -374,6 +378,8 @@ export const LessonsPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          <OfflineBanner variant="card" />
 
           {/* 3 Clean IsipAgham Course Mastery Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">

@@ -200,8 +200,21 @@ export function splitMathSegments(input: string): TextSegment[] {
 }
 
 export function renderBoldText(text: string): React.ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  const tokenRegex =
+    /(\*\*\*[^*\n]+?\*\*\*|\*\*[^*\n]+?\*\*|`[^`\n]+?`|(?<![A-Za-z0-9*])\*(?!\s)[^*\n]+?(?<!\s)\*(?![A-Za-z0-9*]))/g;
+  const parts = text.split(tokenRegex);
+
   return parts.map((part, idx) => {
+    if (!part) return <React.Fragment key={idx} />;
+
+    if (part.startsWith('***') && part.endsWith('***') && part.length > 6) {
+      return (
+        <strong key={idx} className="font-semibold italic text-slate-950 dark:text-white">
+          {part.slice(3, -3)}
+        </strong>
+      );
+    }
+
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
         <strong key={idx} className="font-semibold text-slate-950 dark:text-white">
@@ -209,6 +222,26 @@ export function renderBoldText(text: string): React.ReactNode[] {
         </strong>
       );
     }
+
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded-md bg-stone-100 dark:bg-neutral-800/90 border border-stone-200/80 dark:border-neutral-700/70 px-1.5 py-0.5 font-mono text-[0.86em] text-slate-900 dark:text-sky-200"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic text-slate-900 dark:text-slate-100">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+
     return <React.Fragment key={idx}>{part.replace(/\*\*/g, '')}</React.Fragment>;
   });
 }

@@ -6,7 +6,7 @@
 3. Every `/materials/{materialId}`, `/studySets/{setId}`, `/quizAttempts/{attemptId}`, `/studySessions/{sessionId}`, `/aiMessages/{messageId}`, `/aiChatSessions/{sessionId}`, and `/visualizerScenarios/{scenarioId}` document must have `userId == request.auth.uid` on create and read/list/delete, and `userId` is immutable on update.
 4. On `create`, `createdAt == request.time` (and `updatedAt == request.time` where present). On `update`, `createdAt == existing().createdAt` and `updatedAt == request.time`.
 5. Every string has explicit `.size()` bounds; every array has explicit `.size()` bounds; every document ID matches `^[a-zA-Z0-9_\-]+$`.
-6. Updates use strict `incoming().diff(existing()).affectedKeys().hasOnly([...])` to block shadow fields and privilege/XP spoofing beyond validated integer bounds (`0 <= xp <= 1000000`).
+6. Updates use strict `incoming().diff(existing()).affectedKeys().hasOnly([...])` to block shadow fields and privilege/XP spoofing beyond validated integer bounds (`0 <= xp <= 1000000`, `0 <= perfectQuizCount <= 10000`, `0 <= highScoreQuizCount <= 10000`, `achievements` map capped at 30 entries, and `lessonsCompleted` capped at 100 items covering all 66 curriculum lessons).
 7. Opt-in Leaderboard Gate: Creating or updating `/leaderboard/{userId}` requires `users/{userId}.leaderboardJoined == true` via `getAfter(...)`, ensuring users only appear on the Global Leadership Board after explicitly activating it (and can leave anytime by deleting `/leaderboard/{userId}` and setting `leaderboardJoined: false`).
 
 ## 2. Dirty Dozen Adversarial Payloads (Must Return PERMISSION_DENIED)
@@ -24,4 +24,5 @@
 12. Authenticated userA creating `/materials/invalid$id!` with invalid path characters.
 13. Authenticated userA creating `/leaderboard/userA` while `/users/userA.leaderboardJoined` is `false` (unactivated leaderboard bypass).
 14. Authenticated userA creating `/aiChatSessions/chat1` with `userId: "userB"` or oversized `title` (>120 chars), or reading userB's `/aiChatSessions/chatB`.
+15. Authenticated userA updating `/users/userA` with invalid `achievements` type (`"unlocked_all"`), negative `perfectQuizCount: -1`, or oversized `achievements` map (>30 entries).
 

@@ -21,5 +21,7 @@ export const dirtyDozenPayloads = [
   { name: 'Invalid leaderboardJoined type poisoning', path: '/users/userA', op: 'update', auth: { uid: 'userA' }, data: { leaderboardJoined: 'yes' }, expected: 'PERMISSION_DENIED' },
   { name: 'Cross-user AI chat session read', path: '/aiChatSessions/chatB', op: 'get', auth: { uid: 'userA' }, expected: 'PERMISSION_DENIED' },
   { name: 'AI chat session ownership spoofing', path: '/aiChatSessions/chat1', op: 'create', auth: { uid: 'userA' }, data: { id: 'chat1', userId: 'userB', title: 'Projectile Help', messageCount: 1 }, expected: 'PERMISSION_DENIED' },
+  { name: 'Invalid achievements type poisoning', path: '/users/userA', op: 'update', auth: { uid: 'userA' }, data: { achievements: 'unlocked_all' }, expected: 'PERMISSION_DENIED' },
+  { name: 'Negative perfectQuizCount poisoning', path: '/users/userA', op: 'update', auth: { uid: 'userA' }, data: { perfectQuizCount: -1 }, expected: 'PERMISSION_DENIED' },
 ];
 

@@ -49,9 +49,10 @@ import {
   syncAuthContextWithWorker,
   type OfflineProgressMutation,
 } from '../lib/offlineProgressSync';
+import { evaluateNewAchievements, type AchievementDefinition } from '../data/achievements';
 import { playUiSound } from '../lib/sound';
 import { invalidateLeaderboardCache, resetLeaderboardCache } from '../lib/studyService';
-import type { ChecklistKey, PhysicsCourse, UserProfile } from '../types';
+import type { ChecklistKey, PhysicsCourse, QuizAttempt, UserProfile } from '../types';
 import { useTheme } from './ThemeContext';
 
 export interface DeleteAccountProgress {
@@ -85,11 +86,13 @@ interface AuthContextValue {
       cardsReviewed?: number;
       aiQuestions?: number;
       lessonsCompleted?: string[];
+      quizPercentage?: number;
     }
   ) => Promise<void>;
   toggleLessonCompleted: (lessonId: string, done?: boolean) => Promise<void>;
   markCourseVisited: (course: PhysicsCourse) => Promise<void>;
   toggleChecklistItem: (key: ChecklistKey, done?: boolean) => Promise<void>;
+  syncAchievements: (attempts?: QuizAttempt[]) => Promise<void>;
   joinGlobalLeaderboard: (nicknameOverride?: string) => Promise<void>;
   leaveGlobalLeaderboard: () => Promise<void>;
   deleteAccountAndData: (options?: {
@@ -215,6 +218,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const userRef = useRef<User | null>(null);
   const lastAuthUidRef = useRef<string | null>(null);
   const pendingMutationsRef = useRef<OfflineProgressMutation[]>([]);
+  const achievementSyncInFlightRef = useRef(false);
 
   userRef.current = user;
 
@@ -288,6 +292,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         lessonsCompleted: [],
         visitedCourses: [],
         checklist: {},
+        achievements: {},
+        perfectQuizCount: 0,
+        highScoreQuizCount: 0,
         leaderboardJoined: false,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -425,6 +432,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 ? serverData.visitedCourses
                 : [],
               checklist: serverData.checklist || {},
+              achievements: serverData.achievements || {},
+              perfectQuizCount: serverData.perfectQuizCount ?? 0,
+              highScoreQuizCount: serverData.highScoreQuizCount ?? 0,
               leaderboardJoined: Boolean(serverData.leaderboardJoined),
               createdAt: serverData.createdAt,
               updatedAt: serverData.updatedAt,
@@ -457,6 +467,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             lessonsCompleted: merged.lessonsCompleted,
             visitedCourses: merged.visitedCourses,
             checklist: merged.checklist,
+            achievements: merged.achievements || {},
+            perfectQuizCount: merged.perfectQuizCount ?? 0,
+            highScoreQuizCount: merged.highScoreQuizCount ?? 0,
             updatedAt: serverTimestamp(),
           });
 
@@ -645,6 +658,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 lessonsCompleted: Array.isArray(raw.lessonsCompleted) ? raw.lessonsCompleted : [],
                 visitedCourses: Array.isArray(raw.visitedCourses) ? raw.visitedCourses : [],
                 checklist: raw.checklist || {},
+                achievements: raw.achievements || {},
+                perfectQuizCount: raw.perfectQuizCount ?? 0,
+                highScoreQuizCount: raw.highScoreQuizCount ?? 0,
                 leaderboardJoined:
                   Boolean(raw.leaderboardJoined) &&
                   (!snapshot.metadata.hasPendingWrites || Boolean(prev?.leaderboardJoined)),
@@ -854,6 +870,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       'lessonsCompleted',
       'visitedCourses',
       'checklist',
+      'achievements',
+      'perfectQuizCount',
+      'highScoreQuizCount',
       'leaderboardJoined',
     ];
 
@@ -978,22 +997,80 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const awardXp = async (
+  const notifyUnlockedAchievements = (
+    unlocked: AchievementDefinition[],
+    bonusXp: number
+  ) => {
+    if (unlocked.length === 0) return;
+    playUiSound('celebrate', true);
+    const first = unlocked[0];
+    triggerIosIsland({
+      title: unlocked.length === 1 ? 'Badge Unlocked!' : `${unlocked.length} Badges Unlocked!`,
+      subtitle:
+        unlocked.length === 1
+          ? `${first.title}${bonusXp > 0 ? ` · +${bonusXp} XP` : ''}`
+          : `${first.title} & ${unlocked.length - 1} more · +${bonusXp} XP`,
+      tone: 'emerald',
+    });
+  };
+
+  const evaluateWithBonusCascade = (
+    candidate: UserProfile,
+    attempts: QuizAttempt[] = []
+  ) => {
+    const firstPass = evaluateNewAchievements(candidate, attempts);
+    let allUnlocked = [...firstPass.newlyUnlocked];
+    let totalBonusXp = firstPass.bonusXp;
+    let finalAchievements = firstPass.nextAchievements;
+
+    if (totalBonusXp > 0) {
+      const cascaded: UserProfile = {
+        ...candidate,
+        xp: Math.min(1000000, (candidate.xp || 0) + totalBonusXp),
+        weeklyXp: Math.min(1000000, (candidate.weeklyXp || 0) + totalBonusXp),
+        achievements: finalAchievements,
+      };
+      const secondPass = evaluateNewAchievements(cascaded, attempts);
+      if (secondPass.newlyUnlocked.length > 0) {
+        allUnlocked = [...allUnlocked, ...secondPass.newlyUnlocked];
+        totalBonusXp += secondPass.bonusXp;
+        finalAchievements = secondPass.nextAchievements;
+      }
+    }
+
+    const achievementsPatch: Record<string, number> = {};
+    for (const def of allUnlocked) {
+      const ts = finalAchievements[def.id];
+      if (typeof ts === 'number') {
+        achievementsPatch[def.id] = ts;
+      }
+    }
+
+    return {
+      newlyUnlocked: allUnlocked,
+      totalBonusXp,
+      finalAchievements,
+      achievementsPatch,
+    };
+  };
+
+  const awardXpInternal = async (
     deltaXp: number,
     extraCounters?: {
       studySeconds?: number;
       cardsReviewed?: number;
       aiQuestions?: number;
       lessonsCompleted?: string[];
+      quizPercentage?: number;
     }
-  ) => {
-    if (!user || !profile) return;
+  ): Promise<AchievementDefinition[]> => {
+    if (!user || !profile) return [];
     const addedXp = Math.max(0, Math.round(deltaXp));
-    const nextXp = Math.min(1000000, Math.max(0, (profile.xp || 0) + addedXp));
+    const baseXp = Math.min(1000000, Math.max(0, (profile.xp || 0) + addedXp));
 
     const currentWeek = getCurrentWeekKey();
     const baseWeekly = profile.weekKey === currentWeek ? profile.weeklyXp || 0 : 0;
-    const nextWeeklyXp = Math.min(1000000, baseWeekly + addedXp);
+    const baseNextWeeklyXp = Math.min(1000000, baseWeekly + addedXp);
 
     const today = getLocalDateKey();
     const yesterday = getYesterdayDateKey();
@@ -1013,6 +1090,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const lessonsCompletedToAdd = (extraCounters?.lessonsCompleted || []).filter(
       (id) => !existingLessonSet.has(id)
     );
+
+    const perfectQuizDelta =
+      extraCounters?.quizPercentage !== undefined && extraCounters.quizPercentage >= 100 ? 1 : 0;
+    const highScoreQuizDelta =
+      extraCounters?.quizPercentage !== undefined && extraCounters.quizPercentage >= 80 ? 1 : 0;
+
+    const candidateProfile: UserProfile = {
+      ...profile,
+      xp: baseXp,
+      weeklyXp: baseNextWeeklyXp,
+      weekKey: currentWeek,
+      streakDays: nextStreak,
+      lastStudyDate: today,
+      todayStudyDate: today,
+      todayStudySeconds: baseTodaySec + addedStudySec,
+      totalStudySeconds:
+        addedStudySec > 0 ? (profile.totalStudySeconds || 0) + addedStudySec : profile.totalStudySeconds,
+      cardsReviewedCount: extraCounters?.cardsReviewed
+        ? (profile.cardsReviewedCount || 0) + extraCounters.cardsReviewed
+        : profile.cardsReviewedCount,
+      aiQuestionsAsked: extraCounters?.aiQuestions
+        ? (profile.aiQuestionsAsked || 0) + extraCounters.aiQuestions
+        : profile.aiQuestionsAsked,
+      lessonsCompleted: extraCounters?.lessonsCompleted || profile.lessonsCompleted,
+      perfectQuizCount: Math.min(10000, (profile.perfectQuizCount || 0) + perfectQuizDelta),
+      highScoreQuizCount: Math.min(10000, (profile.highScoreQuizCount || 0) + highScoreQuizDelta),
+    };
+
+    const { newlyUnlocked, totalBonusXp, finalAchievements, achievementsPatch } =
+      evaluateWithBonusCascade(candidateProfile);
+
+    const nextXp = Math.min(1000000, baseXp + totalBonusXp);
+    const nextWeeklyXp = Math.min(1000000, baseNextWeeklyXp + totalBonusXp);
 
     const updates: Partial<UserProfile> = {
       xp: nextXp,
@@ -1036,6 +1146,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (extraCounters?.lessonsCompleted) {
       updates.lessonsCompleted = extraCounters.lessonsCompleted;
     }
+    if (perfectQuizDelta > 0) {
+      updates.perfectQuizCount = candidateProfile.perfectQuizCount;
+    }
+    if (highScoreQuizDelta > 0) {
+      updates.highScoreQuizCount = candidateProfile.highScoreQuizCount;
+    }
+    if (newlyUnlocked.length > 0) {
+      updates.achievements = finalAchievements;
+    }
 
     const queueXpDeltaOffline = async () => {
       setProfile((prev) => {
@@ -1048,11 +1167,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         uid: user.uid,
         kind: 'xp_award',
         payload: {
-          deltaXp: addedXp,
+          deltaXp: addedXp + totalBonusXp,
           studySeconds: addedStudySec,
           cardsReviewed: extraCounters?.cardsReviewed || 0,
           aiQuestions: extraCounters?.aiQuestions || 0,
           lessonsCompletedToAdd,
+          perfectQuizDelta,
+          highScoreQuizDelta,
+          ...(newlyUnlocked.length > 0 ? { achievementsPatch } : {}),
           localDateKey: today,
           yesterdayDateKey: yesterday,
           weekKey: currentWeek,
@@ -1063,7 +1185,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (!isNavigatorOnline()) {
       await queueXpDeltaOffline();
-      return;
+      notifyUnlockedAchievements(newlyUnlocked, totalBonusXp);
+      return newlyUnlocked;
     }
 
     try {
@@ -1091,14 +1214,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (profile.leaderboardJoined) {
         invalidateLeaderboardCache();
       }
+      notifyUnlockedAchievements(newlyUnlocked, totalBonusXp);
     } catch (error) {
-      if (!auth.currentUser || deletingAccountRef.current) return;
+      if (!auth.currentUser || deletingAccountRef.current) return [];
       if (isOfflineOrTransientFirestoreError(error)) {
         await queueXpDeltaOffline();
-        return;
+        notifyUnlockedAchievements(newlyUnlocked, totalBonusXp);
+        return newlyUnlocked;
       }
       handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
     }
+    return newlyUnlocked;
+  };
+
+  const awardXp = async (
+    deltaXp: number,
+    extraCounters?: {
+      studySeconds?: number;
+      cardsReviewed?: number;
+      aiQuestions?: number;
+      lessonsCompleted?: string[];
+      quizPercentage?: number;
+    }
+  ) => {
+    await awardXpInternal(deltaXp, extraCounters);
   };
 
   const toggleLessonCompleted = async (lessonId: string, done?: boolean) => {
@@ -1110,16 +1249,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (shouldBeDone === already) return;
 
     const nextList = shouldBeDone
-      ? [...current, lessonId].slice(0, 60)
+      ? [...current, lessonId].slice(0, 100)
       : current.filter((id) => id !== lessonId);
 
     if (shouldBeDone) {
-      await awardXp(15, { studySeconds: 180, lessonsCompleted: nextList });
-      triggerIosIsland({
-        title: 'Lesson Completed',
-        subtitle: '+15 XP earned',
-        tone: 'emerald',
+      const unlocked = await awardXpInternal(15, {
+        studySeconds: 180,
+        lessonsCompleted: nextList,
       });
+      if (unlocked.length === 0) {
+        triggerIosIsland({
+          title: 'Lesson Completed',
+          subtitle: '+15 XP earned',
+          tone: 'emerald',
+        });
+      }
     } else if (!isNavigatorOnline()) {
       setProfile((prev) => {
         if (!prev) return prev;
@@ -1147,10 +1291,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (next.length === 3) {
       nextChecklist.open_3d_all_courses = true;
     }
+
+    const currentWeek = getCurrentWeekKey();
+    const baseWeekly = profile.weekKey === currentWeek ? profile.weeklyXp || 0 : 0;
+    const candidateProfile: UserProfile = {
+      ...profile,
+      visitedCourses: next,
+      checklist: nextChecklist,
+      weekKey: currentWeek,
+      weeklyXp: baseWeekly,
+    };
+    const { newlyUnlocked, totalBonusXp, finalAchievements } =
+      evaluateWithBonusCascade(candidateProfile);
+
     if (!isNavigatorOnline()) {
+      const nextXp = Math.min(1000000, (profile.xp || 0) + totalBonusXp);
+      const nextWeeklyXp = Math.min(1000000, baseWeekly + totalBonusXp);
       setProfile((prev) => {
         if (!prev) return prev;
-        const updated = { ...prev, visitedCourses: next, checklist: nextChecklist };
+        const updated: UserProfile = {
+          ...prev,
+          visitedCourses: next,
+          checklist: nextChecklist,
+          ...(newlyUnlocked.length > 0
+            ? {
+                achievements: finalAchievements,
+                xp: nextXp,
+                weeklyXp: nextWeeklyXp,
+                weekKey: currentWeek,
+              }
+            : {}),
+        };
         void cacheUserProgressSnapshot(updated);
         return updated;
       });
@@ -1160,9 +1331,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         payload: { course },
       });
       pendingMutationsRef.current = [...pendingMutationsRef.current, mut];
+      notifyUnlockedAchievements(newlyUnlocked, totalBonusXp);
       return;
     }
-    await updateUserProfile({ visitedCourses: next, checklist: nextChecklist });
+
+    const patch: Partial<UserProfile> = { visitedCourses: next, checklist: nextChecklist };
+    if (newlyUnlocked.length > 0) {
+      patch.achievements = finalAchievements;
+      patch.xp = Math.min(1000000, (profile.xp || 0) + totalBonusXp);
+      patch.weeklyXp = Math.min(1000000, baseWeekly + totalBonusXp);
+      patch.weekKey = currentWeek;
+    }
+    await updateUserProfile(patch);
+    notifyUnlockedAchievements(newlyUnlocked, totalBonusXp);
   };
 
   const toggleChecklistItem = async (key: ChecklistKey, done?: boolean) => {
@@ -1171,10 +1352,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const nextValue = done !== undefined ? done : !current;
     const nextChecklist = { ...(profile.checklist || {}), [key]: nextValue };
 
+    const currentWeek = getCurrentWeekKey();
+    const baseWeekly = profile.weekKey === currentWeek ? profile.weeklyXp || 0 : 0;
+    const candidateProfile: UserProfile = {
+      ...profile,
+      checklist: nextChecklist,
+      weekKey: currentWeek,
+      weeklyXp: baseWeekly,
+    };
+    const { newlyUnlocked, totalBonusXp, finalAchievements } = nextValue
+      ? evaluateWithBonusCascade(candidateProfile)
+      : { newlyUnlocked: [], totalBonusXp: 0, finalAchievements: profile.achievements || {} };
+
     const queueChecklistOffline = async () => {
       setProfile((prev) => {
         if (!prev) return prev;
-        const next = { ...prev, checklist: nextChecklist };
+        const next: UserProfile = {
+          ...prev,
+          checklist: nextChecklist,
+          ...(newlyUnlocked.length > 0
+            ? {
+                achievements: finalAchievements,
+                xp: Math.min(1000000, (prev.xp || 0) + totalBonusXp),
+                weeklyXp: Math.min(1000000, baseWeekly + totalBonusXp),
+                weekKey: currentWeek,
+              }
+            : {}),
+        };
         void cacheUserProgressSnapshot(next);
         return next;
       });
@@ -1188,21 +1392,90 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (!isNavigatorOnline()) {
       await queueChecklistOffline();
+      notifyUnlockedAchievements(newlyUnlocked, totalBonusXp);
       return;
     }
 
     try {
-      await updateDoc(doc(db, 'users', user.uid), {
-        checklist: nextChecklist,
-        updatedAt: serverTimestamp(),
-      });
+      if (newlyUnlocked.length > 0) {
+        await updateUserProfile({
+          checklist: nextChecklist,
+          achievements: finalAchievements,
+          xp: Math.min(1000000, (profile.xp || 0) + totalBonusXp),
+          weeklyXp: Math.min(1000000, baseWeekly + totalBonusXp),
+          weekKey: currentWeek,
+        });
+        notifyUnlockedAchievements(newlyUnlocked, totalBonusXp);
+      } else {
+        await updateDoc(doc(db, 'users', user.uid), {
+          checklist: nextChecklist,
+          updatedAt: serverTimestamp(),
+        });
+      }
     } catch (error) {
       if (!auth.currentUser || deletingAccountRef.current) return;
       if (isOfflineOrTransientFirestoreError(error)) {
         await queueChecklistOffline();
+        notifyUnlockedAchievements(newlyUnlocked, totalBonusXp);
         return;
       }
       console.warn(`Checklist sync warning (users/${user.uid}):`, error);
+    }
+  };
+
+  const syncAchievements = async (attempts: QuizAttempt[] = []) => {
+    if (!user || !profile || achievementSyncInFlightRef.current) return;
+    const currentWeek = getCurrentWeekKey();
+    const baseWeekly = profile.weekKey === currentWeek ? profile.weeklyXp || 0 : 0;
+    const perfectFromAttempts = attempts.filter((a) => a.percentage >= 100).length;
+    const highFromAttempts = attempts.filter((a) => a.percentage >= 80).length;
+    const nextPerfectCount = Math.min(
+      10000,
+      Math.max(profile.perfectQuizCount || 0, perfectFromAttempts)
+    );
+    const nextHighScoreCount = Math.min(
+      10000,
+      Math.max(profile.highScoreQuizCount || 0, highFromAttempts)
+    );
+
+    const candidateProfile: UserProfile = {
+      ...profile,
+      weekKey: currentWeek,
+      weeklyXp: baseWeekly,
+      perfectQuizCount: nextPerfectCount,
+      highScoreQuizCount: nextHighScoreCount,
+    };
+
+    const { newlyUnlocked, totalBonusXp, finalAchievements } = evaluateWithBonusCascade(
+      candidateProfile,
+      attempts
+    );
+
+    const needsCounterBackfill =
+      nextPerfectCount > (profile.perfectQuizCount || 0) ||
+      nextHighScoreCount > (profile.highScoreQuizCount || 0);
+
+    if (newlyUnlocked.length === 0 && !needsCounterBackfill) return;
+
+    achievementSyncInFlightRef.current = true;
+    try {
+      const patch: Partial<UserProfile> = {};
+      if (needsCounterBackfill) {
+        patch.perfectQuizCount = nextPerfectCount;
+        patch.highScoreQuizCount = nextHighScoreCount;
+      }
+      if (newlyUnlocked.length > 0) {
+        patch.achievements = finalAchievements;
+        patch.xp = Math.min(1000000, (profile.xp || 0) + totalBonusXp);
+        patch.weeklyXp = Math.min(1000000, baseWeekly + totalBonusXp);
+        patch.weekKey = currentWeek;
+      }
+      await updateUserProfile(patch);
+      notifyUnlockedAchievements(newlyUnlocked, totalBonusXp);
+    } catch (err) {
+      console.warn('Achievement sync warning:', err);
+    } finally {
+      achievementSyncInFlightRef.current = false;
     }
   };
 
@@ -1427,6 +1700,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         toggleLessonCompleted,
         markCourseVisited,
         toggleChecklistItem,
+        syncAchievements,
         joinGlobalLeaderboard,
         leaveGlobalLeaderboard,
         deleteAccountAndData,

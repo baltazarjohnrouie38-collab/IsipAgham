@@ -6,14 +6,13 @@ import {
   Play,
   Plus,
   Save,
-  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
-import { CourseDropdown } from '../ui/CourseDropdown';
+import { Select } from '../ui/Input';
 import { MathInline } from '../ui/MathText';
 import type { VisualizerScenario } from '../../types';
 import {
@@ -290,23 +289,18 @@ export const SceneScenarioStudio: React.FC<SceneScenarioStudioProps> = ({
                   </label>
 
                   {spec.type === 'select' ? (
-                    <CourseDropdown
-                      variant="field"
-                      size="sm"
-                      icon={
-                        <SlidersHorizontal
-                          className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400"
-                          aria-hidden="true"
-                        />
-                      }
-                      ariaLabel={spec.label}
+                    <Select
+                      compact
+                      aria-label={spec.label}
                       value={String(currentVal)}
-                      onChange={(val) => handleParamChange(spec.key, val)}
-                      options={(spec.options ?? []).map((opt) => ({
-                        value: String(opt.value),
-                        label: opt.label,
-                      }))}
-                    />
+                      onChange={(e) => handleParamChange(spec.key, e.target.value)}
+                    >
+                      {spec.options?.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </Select>
                   ) : (
                     <>
                       <input

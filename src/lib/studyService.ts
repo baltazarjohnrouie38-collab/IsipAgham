@@ -336,6 +336,9 @@ export async function updateStudySetReviewerSummary(
 ): Promise<void> {
   const cleanSummary = reviewerSummary.trim().slice(0, 28000);
   if (!cleanSummary) return;
+  if (!isNavigatorOnline()) {
+    throw new Error('You appear to be offline. Reconnect to save the rebuilt reviewer.');
+  }
   try {
     await updateDoc(doc(db, 'studySets', setId), {
       reviewerSummary: cleanSummary,

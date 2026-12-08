@@ -436,7 +436,7 @@ export const QuizTab: React.FC<QuizTabProps> = ({
         totalQuestions: questions.length,
         xpEarned,
       });
-      await awardXp(xpEarned);
+      await awardXp(xpEarned, { quizPercentage: percentage });
       void toggleChecklistItem('take_quiz', true).catch(() => undefined);
       setLastXp(xpEarned);
       setSubmitted(true);

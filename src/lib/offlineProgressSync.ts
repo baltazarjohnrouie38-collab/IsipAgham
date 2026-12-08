@@ -56,6 +56,9 @@ export interface CachedProgressSnapshot {
   lessonsCompleted: string[];
   visitedCourses: PhysicsCourse[];
   checklist: Partial<Record<ChecklistKey, boolean>>;
+  achievements?: Partial<Record<import('../types').AchievementId, number>>;
+  perfectQuizCount?: number;
+  highScoreQuizCount?: number;
   leaderboardJoined: boolean;
   updatedAtMs: number;
 }
@@ -304,6 +307,9 @@ export function profileToSnapshot(profile: UserProfile): CachedProgressSnapshot 
     lessonsCompleted: Array.isArray(profile.lessonsCompleted) ? [...profile.lessonsCompleted] : [],
     visitedCourses: Array.isArray(profile.visitedCourses) ? [...profile.visitedCourses] : [],
     checklist: { ...(profile.checklist || {}) },
+    achievements: { ...(profile.achievements || {}) },
+    perfectQuizCount: profile.perfectQuizCount || 0,
+    highScoreQuizCount: profile.highScoreQuizCount || 0,
     leaderboardJoined: Boolean(profile.leaderboardJoined),
     updatedAtMs: Date.now(),
   };
@@ -319,6 +325,9 @@ export function applyPendingMutationsToProfile(
     lessonsCompleted: [...(baseProfile.lessonsCompleted || [])],
     visitedCourses: [...(baseProfile.visitedCourses || [])],
     checklist: { ...(baseProfile.checklist || {}) },
+    achievements: { ...(baseProfile.achievements || {}) },
+    perfectQuizCount: baseProfile.perfectQuizCount || 0,
+    highScoreQuizCount: baseProfile.highScoreQuizCount || 0,
   };
 
   for (const mut of mutations) {
@@ -367,13 +376,25 @@ export function applyPendingMutationsToProfile(
       if (Array.isArray(p.lessonsCompletedToAdd)) {
         const merged = new Set(next.lessonsCompleted);
         (p.lessonsCompletedToAdd as string[]).forEach((id) => merged.add(id));
-        next.lessonsCompleted = Array.from(merged).slice(0, 60);
+        next.lessonsCompleted = Array.from(merged).slice(0, 100);
+      }
+      if (typeof p.perfectQuizDelta === 'number' && p.perfectQuizDelta > 0) {
+        next.perfectQuizCount = Math.min(10000, (next.perfectQuizCount || 0) + p.perfectQuizDelta);
+      }
+      if (typeof p.highScoreQuizDelta === 'number' && p.highScoreQuizDelta > 0) {
+        next.highScoreQuizCount = Math.min(10000, (next.highScoreQuizCount || 0) + p.highScoreQuizDelta);
+      }
+      if (p.achievementsPatch && typeof p.achievementsPatch === 'object') {
+        next.achievements = {
+          ...(next.achievements || {}),
+          ...(p.achievementsPatch as Partial<Record<import('../types').AchievementId, number>>),
+        };
       }
     } else if (mut.kind === 'lesson_toggle') {
       const lessonId = String(p.lessonId || '');
       if (lessonId) {
         next.lessonsCompleted = p.done
-          ? Array.from(new Set([...next.lessonsCompleted, lessonId])).slice(0, 60)
+          ? Array.from(new Set([...next.lessonsCompleted, lessonId])).slice(0, 100)
           : next.lessonsCompleted.filter((id) => id !== lessonId);
       }
     } else if (mut.kind === 'checklist_toggle') {

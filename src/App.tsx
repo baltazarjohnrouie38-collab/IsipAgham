@@ -57,7 +57,7 @@ const OfflineGuestLessonShell: React.FC<{ children: React.ReactNode }> = ({ chil
             </Link>
             <Logo
               size="sm"
-              className="gap-1.5 min-[380px]:gap-2 [&_img]:h-7 [&_img]:w-7 min-[380px]:[&_img]:h-8 min-[380px]:[&_img]:w-8 [&_span]:text-[13px] min-[380px]:[&_span]:text-[15px]"
+              className="gap-1.5 min-[380px]:gap-2 [&_svg]:h-7 [&_svg]:w-7 min-[380px]:[&_svg]:h-8 min-[380px]:[&_svg]:w-8 [&_span]:text-[13px] min-[380px]:[&_span]:text-[15px]"
             />
           </div>
           <div className="flex items-center gap-1.5 shrink-0">

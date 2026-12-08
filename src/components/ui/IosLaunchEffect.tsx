@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import appIconUrl from '../../assets/images/isipagham_blue_logo_1795790996722.jpg';
+import { Logo } from './Logo';
 
 export const IosLaunchEffect: React.FC = () => {
   const [phase, setPhase] = useState<'opening' | 'fading' | 'done'>(() => {
@@ -70,13 +70,8 @@ export const IosLaunchEffect: React.FC = () => {
           {/* Spring-Loaded Liquid Glass App Icon */}
           <div className="relative z-10 ios-launch-icon">
             <div className="relative p-1.5 rounded-[30px] liquid-glass-strong shadow-[0_24px_60px_-12px_rgba(0,122,255,0.38)]">
-              <div className="relative overflow-hidden rounded-[24px] h-22 w-22 sm:h-24 sm:w-24">
-                <img
-                  src={appIconUrl}
-                  alt=""
-                  className="h-full w-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
+              <div className="relative overflow-hidden rounded-[24px] h-22 w-22 sm:h-24 sm:w-24 flex items-center justify-center">
+                <Logo size="xl" showText={false} />
                 <div className="ios-launch-sheen absolute inset-0 pointer-events-none" />
                 <div className="ios-launch-sheen-second absolute inset-0 pointer-events-none" />
               </div>

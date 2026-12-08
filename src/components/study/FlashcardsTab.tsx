@@ -10,7 +10,6 @@ import {
   Copy,
   FileText,
   FileUp,
-  Gauge,
   Image as ImageIcon,
   Layers,
   Pencil,
@@ -61,8 +60,7 @@ import { AlertBanner } from '../ui/AlertBanner';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { EquationKeyboard } from '../ui/EquationKeyboard';
-import { CourseDropdown, type CourseDropdownOption } from '../ui/CourseDropdown';
-import { Input, Textarea } from '../ui/Input';
+import { Input, Select, Textarea } from '../ui/Input';
 import { MathText } from '../ui/MathText';
 import { ReviewerSheet } from './ReviewerSheet';
 import { Sm2ScheduleSummary } from './Sm2ScheduleSummary';
@@ -214,6 +212,9 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
   const [smartPrioritySort, setSmartPrioritySort] = useState(true);
   const [expandingReviewer, setExpandingReviewer] = useState(false);
   const [copiedReviewer, setCopiedReviewer] = useState(false);
+  const [reviewerOverrideById, setReviewerOverrideById] = useState<Record<string, string>>({});
+  const [reviewerFeedback, setReviewerFeedback] = useState<string | null>(null);
+  const [reviewerError, setReviewerError] = useState<string | null>(null);
   const pendingJumpKeyRef = useRef<string | null>(null);
 
   const [sessionQueueKeys, setSessionQueueKeys] = useState<string[]>([]);
@@ -611,22 +612,18 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
           </div>
         </div>
 
-        <div className="w-full sm:w-64 shrink-0">
-          <CourseDropdown
-            variant="field"
-            icon={<Layers className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
+        <div className="w-full sm:w-56 shrink-0">
+          <Select
             label="Deck Size"
-            align="right"
             value={String(cardCount)}
-            onChange={(val) => setCardCount(Number(val) as CardCountOption)}
-            options={[
-              { value: '20', label: '20 Cards', subtitle: 'Standard quick active-recall set' },
-              { value: '30', label: '30 Cards', subtitle: 'Expanded concept coverage' },
-              { value: '35', label: '35 Cards', subtitle: 'Full balanced document deck' },
-              { value: '40', label: '40 Cards', subtitle: 'Comprehensive exam review' },
-              { value: '50', label: '50 Cards', subtitle: 'Complete mastery deep dive' },
-            ]}
-          />
+            onChange={(e) => setCardCount(Number(e.target.value) as CardCountOption)}
+          >
+            <option value="20">20 Cards (Standard)</option>
+            <option value="30">30 Cards (Expanded)</option>
+            <option value="35">35 Cards (Full Set)</option>
+            <option value="40">40 Cards (Comprehensive)</option>
+            <option value="50">50 Cards (Complete Mastery)</option>
+          </Select>
         </div>
       </div>
 
@@ -689,19 +686,17 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
               </Button>
             </div>
           ) : (
-            <CourseDropdown
-              variant="field"
-              icon={<FileText className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
+            <Select
               label="Choose Uploaded Image / PDF / Document / Notes"
               value={selectedMaterialId}
-              onChange={(val) => setSelectedMaterialId(val)}
-              options={materials.map((m) => ({
-                value: m.id,
-                label: m.title,
-                badge: m.sourceType.toUpperCase(),
-                subtitle: `${m.course} · Saved study material`,
-              }))}
-            />
+              onChange={(e) => setSelectedMaterialId(e.target.value)}
+            >
+              {materials.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.title} ({m.sourceType.toUpperCase()} · {m.course})
+                </option>
+              ))}
+            </Select>
           )
         ) : (
           <>
@@ -716,31 +711,15 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                   required
                 />
               </div>
-              <CourseDropdown
-                variant="field"
+              <Select
                 label="Course Tag"
                 value={uploadCourse}
-                onChange={(val) => setUploadCourse(val)}
-                options={
-                  [
-                    {
-                      value: 'Physics 1',
-                      label: 'Physics 1',
-                      subtitle: 'Kinematics, Dynamics & SHM',
-                    },
-                    {
-                      value: 'Physics 2',
-                      label: 'Physics 2',
-                      subtitle: 'Gravity, Fluids & Thermodynamics',
-                    },
-                    {
-                      value: 'Physics 3',
-                      label: 'Physics 3',
-                      subtitle: 'Electricity & Electromagnetism',
-                    },
-                  ] as CourseDropdownOption<PhysicsCourse>[]
-                }
-              />
+                onChange={(e) => setUploadCourse(e.target.value as PhysicsCourse)}
+              >
+                <option value="Physics 1">Physics 1</option>
+                <option value="Physics 2">Physics 2</option>
+                <option value="Physics 3">Physics 3</option>
+              </Select>
             </div>
 
             {sourceMode === 'file' ? (
@@ -880,22 +859,32 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
 
   const handleBuildFullReviewerForActiveSet = async () => {
     if (!activeSet) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setReviewerError('You are offline right now. Reconnect to rebuild this reviewer.');
+      return;
+    }
+
     setExpandingReviewer(true);
     setErrorMsg(null);
     setFeedback(null);
+    setReviewerError(null);
+    setReviewerFeedback(null);
     try {
+      const currentSummary = reviewerOverrideById[activeSet.id] || activeSet.reviewerSummary;
       const sourceText =
         activeSourceMaterial?.extractedText ||
         [
           `Topic: ${activeSet.title}`,
-          activeSet.reviewerSummary,
+          currentSummary && !/^summary unavailable\.?$/i.test(currentSummary.trim())
+            ? currentSummary
+            : '',
           ...activeSet.flashcards.map((c) => `${c.front}\n${c.back}`),
         ]
           .filter(Boolean)
           .join('\n\n');
 
       if (sourceText.trim().length < 20) {
-        setErrorMsg('Not enough source notes found to build a Full Detailed Reviewer.');
+        setReviewerError('Not enough source notes found to build a Full Detailed Reviewer.');
         return;
       }
 
@@ -905,10 +894,18 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
         extractedText: sourceText,
         focus: 'full_reviewer',
       });
-      await updateStudySetReviewerSummary(activeSet.id, generated.reviewerSummary);
-      setFeedback('Built Full Detailed Reviewer with topic breakdowns, formulas, worked examples, and exam traps.');
+
+      const nextSummary = generated.reviewerSummary.trim();
+      setReviewerOverrideById((prev) => ({
+        ...prev,
+        [activeSet.id]: nextSummary,
+      }));
+      await updateStudySetReviewerSummary(activeSet.id, nextSummary);
+      setReviewerFeedback(
+        'Reviewer rebuilt with organized sections, formulas, variable guides, and worked examples.'
+      );
     } catch (err) {
-      setErrorMsg(
+      setReviewerError(
         err instanceof Error ? err.message : 'Could not build Full Detailed Reviewer right now.'
       );
     } finally {
@@ -917,9 +914,12 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
   };
 
   const handleCopyReviewer = async () => {
-    if (!activeSet?.reviewerSummary || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    const summaryText = activeSet
+      ? reviewerOverrideById[activeSet.id] || activeSet.reviewerSummary
+      : '';
+    if (!summaryText || typeof navigator === 'undefined' || !navigator.clipboard) return;
     try {
-      await navigator.clipboard.writeText(activeSet.reviewerSummary);
+      await navigator.clipboard.writeText(summaryText);
       setCopiedReviewer(true);
       window.setTimeout(() => setCopiedReviewer(false), 2000);
     } catch {
@@ -1192,29 +1192,18 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
             {!renamingSet ? (
               <div className="flex flex-col sm:flex-row sm:items-end gap-2">
                 <div className="flex-1 min-w-0">
-                  <CourseDropdown
-                    variant="field"
-                    icon={<Layers className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
+                  <Select
                     label="Active Study Set"
                     value={activeSet.id}
                     disabled={reviewAllDueMode}
-                    onChange={(val) => onSelectSet(val)}
-                    options={studySets.map((set) => {
-                      const dueCount = set.flashcards.filter(
-                        (c) => new Date(c.nextReviewAt) <= new Date()
-                      ).length;
-                      return {
-                        value: set.id,
-                        label: set.title,
-                        count: set.flashcards.length,
-                        badge: set.course,
-                        subtitle:
-                          dueCount > 0
-                            ? `${dueCount} card${dueCount === 1 ? '' : 's'} due today`
-                            : 'All cards scheduled ahead',
-                      };
-                    })}
-                  />
+                    onChange={(e) => onSelectSet(e.target.value)}
+                  >
+                    {studySets.map((set) => (
+                      <option key={set.id} value={set.id}>
+                        {set.title} ({set.course})
+                      </option>
+                    ))}
+                  </Select>
                 </div>
                 {!reviewAllDueMode && (
                   <Button
@@ -1386,12 +1375,12 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
         </Card>
       )}
 
-      {feedback && (
+      {viewMode !== 'reviewer' && feedback && (
         <AlertBanner tone="success" title="SM-2 Study Queue Updated">
           {feedback}
         </AlertBanner>
       )}
-      {errorMsg && (
+      {viewMode !== 'reviewer' && errorMsg && (
         <AlertBanner tone="error" title="Flashcard Notice">
           {errorMsg}
         </AlertBanner>
@@ -1523,8 +1512,8 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
           )}
         </div>
       ) : viewMode === 'reviewer' ? (
-        <Card className="space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-stone-200 dark:border-neutral-800">
+        <Card className="space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-stone-200/85 dark:border-neutral-800">
             <div className="min-w-0 space-y-0.5">
               <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-neutral-100 break-words">
                 {activeSet.title} — Full Reviewer
@@ -1560,38 +1549,31 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
               </Button>
               {ttsSupported && (
                 <>
-                  <div className="flex-1 sm:flex-initial min-w-[155px] max-w-full">
-                    <CourseDropdown
-                      variant="pill"
-                      size="sm"
-                      icon={<Volume2 className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
-                      ariaLabel="Natural voice"
-                      menuMinWidth={240}
+                  <div className="flex-1 sm:flex-initial min-w-[140px]">
+                    <Select
+                      compact
+                      aria-label="Natural voice"
                       value={voice}
-                      onChange={(val) => setVoice(val)}
-                      options={NATURAL_VOICE_OPTIONS.map((v) => ({
-                        value: v.id,
-                        label: v.label,
-                        subtitle: v.description,
-                      }))}
-                    />
+                      onChange={(e) => setVoice(e.target.value as NaturalVoiceName)}
+                    >
+                      {NATURAL_VOICE_OPTIONS.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </Select>
                   </div>
-                  <div className="flex-1 sm:flex-initial min-w-[130px] max-w-full">
-                    <CourseDropdown
-                      variant="pill"
-                      size="sm"
-                      icon={<Gauge className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
-                      ariaLabel="Speech speed"
-                      align="right"
-                      menuMinWidth={195}
+                  <div className="flex-1 sm:flex-initial min-w-[128px]">
+                    <Select
+                      compact
+                      aria-label="Speech speed"
                       value={String(rate)}
-                      onChange={(val) => setRate(Number(val))}
-                      options={[
-                        { value: '0.85', label: '0.85x Slow', subtitle: 'Clearer for formulas & terms' },
-                        { value: '1', label: '1.0x Normal', subtitle: 'Balanced study pace' },
-                        { value: '1.15', label: '1.15x Fast', subtitle: 'Quick summary review' },
-                      ]}
-                    />
+                      onChange={(e) => setRate(Number(e.target.value))}
+                    >
+                      <option value="0.85">0.85x Speed</option>
+                      <option value="1">1.0x Normal</option>
+                      <option value="1.15">1.15x Fast</option>
+                    </Select>
                   </div>
                   <Button
                     variant={speaking || ttsLoading ? 'danger' : 'outline'}
@@ -1600,7 +1582,12 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                     aria-label="Read key points aloud"
                     icon={speaking ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                     onClick={() =>
-                      handleListen(`${activeSet.title}. ${activeSet.reviewerSummary}`, 'important')
+                      handleListen(
+                        `${activeSet.title}. ${
+                          reviewerOverrideById[activeSet.id] || activeSet.reviewerSummary
+                        }`,
+                        'important'
+                      )
                     }
                   >
                     {ttsLoading ? 'Preparing...' : speaking ? 'Stop Reading' : 'Read Key Points'}
@@ -1609,16 +1596,34 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
               )}
             </div>
           </div>
+
+          {expandingReviewer && (
+            <AlertBanner tone="info" title="Building Full Reviewer">
+              Organizing topics, formulas, variable guides, and worked examples from your notes...
+            </AlertBanner>
+          )}
+          {reviewerFeedback && !expandingReviewer && (
+            <AlertBanner tone="success" title="Reviewer Updated">
+              {reviewerFeedback}
+            </AlertBanner>
+          )}
+          {reviewerError && (
+            <AlertBanner tone="error" title="Reviewer Notice">
+              {reviewerError}
+            </AlertBanner>
+          )}
           {speechError && (
             <AlertBanner tone="warning" title="Voice Notice">
               {speechError}
             </AlertBanner>
           )}
+
           <ReviewerSheet
             title={activeSet.title}
             course={activeSet.course}
-            content={activeSet.reviewerSummary}
+            content={reviewerOverrideById[activeSet.id] || activeSet.reviewerSummary}
             compactHeader
+            embedded
           />
         </Card>
       ) : (

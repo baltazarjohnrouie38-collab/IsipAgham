@@ -4,7 +4,7 @@ import {
   IOS_AUTH_TRANSITION_EVENT,
   type IosAuthTransitionPayload,
 } from '../../lib/iosEffects';
-import appIconUrl from '../../assets/images/isipagham_blue_logo_1795790996722.jpg';
+import { Logo } from './Logo';
 
 interface ActiveTransition extends IosAuthTransitionPayload {
   key: number;
@@ -172,13 +172,8 @@ export const IosAuthTransition: React.FC = () => {
                   <div className="ios-launch-sheen absolute inset-0 pointer-events-none" />
                 </div>
               ) : (
-                <div className="relative overflow-hidden rounded-[24px] h-22 w-22">
-                  <img
-                    src={appIconUrl}
-                    alt=""
-                    className="h-full w-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
+                <div className="relative overflow-hidden rounded-[24px] h-22 w-22 flex items-center justify-center">
+                  <Logo size="xl" showText={false} className="[&_img]:!h-22 [&_img]:!w-22" />
                   <div className="ios-launch-sheen absolute inset-0 pointer-events-none" />
                   <div className="ios-launch-sheen-second absolute inset-0 pointer-events-none" />
                 </div>

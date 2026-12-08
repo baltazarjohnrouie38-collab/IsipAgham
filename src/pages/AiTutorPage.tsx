@@ -39,7 +39,7 @@ import type { AiChatSession, AiMessage, PhysicsCourse, StudyMaterial } from '../
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { CourseDropdown, type CourseDropdownOption } from '../components/ui/CourseDropdown';
+import { Select } from '../components/ui/Input';
 import { AlertBanner } from '../components/ui/AlertBanner';
 import { EquationKeyboard } from '../components/ui/EquationKeyboard';
 import { MathText } from '../components/ui/MathText';
@@ -957,59 +957,45 @@ export const AiTutorPage: React.FC = () => {
             {controlsExpanded && (
               <div className="pt-2 border-t border-slate-200/60 dark:border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="sm:col-span-2">
-                  <CourseDropdown
-                    variant="field"
-                    icon={<BookOpen className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
+                  <Select
                     label="Lesson or Material Context"
                     value={selectedContextKey}
-                    onChange={(val) => setSelectedContextKey(val)}
-                    options={[
-                      {
-                        value: '',
-                        label: 'General Grade 12 Physics 1–3',
-                        subtitle: 'All mechanics, fluids, thermo & electromagnetism topics',
-                        group: 'General Mode',
-                      },
-                      ...materials.map(
-                        (mat): CourseDropdownOption => ({
-                          value: `mat:${mat.id}`,
-                          label: mat.title,
-                          badge: mat.course,
-                          subtitle: `Uploaded ${mat.sourceType.toUpperCase()} study material`,
-                          group: 'Your Uploaded Study Materials',
-                        })
-                      ),
-                      ...ALL_LESSONS.map(
-                        (l): CourseDropdownOption => ({
-                          value: `lesson:${l.id}`,
-                          label: l.title,
-                          badge: l.course,
-                          subtitle: l.code,
-                          group: 'Built-in Curriculum Lessons (Physics 1–3)',
-                        })
-                      ),
-                    ]}
-                  />
+                    onChange={(e) => setSelectedContextKey(e.target.value)}
+                  >
+                    <option value="">General Grade 12 Physics 1–3 (All topics)</option>
+                    {materials.length > 0 && (
+                      <optgroup label="Your Uploaded Study Materials">
+                        {materials.map((mat) => (
+                          <option key={mat.id} value={`mat:${mat.id}`}>
+                            [{mat.course}] {mat.title}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="Built-in Curriculum Lessons (Physics 1–3)">
+                      {ALL_LESSONS.map((l) => (
+                        <option key={l.id} value={`lesson:${l.id}`}>
+                          [{l.course}] {l.code} {l.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </Select>
                 </div>
 
                 {ttsSupported && (
                   <div className="flex flex-col justify-end">
-                    <CourseDropdown
+                    <Select
                       id="ai-tutor-voice-select"
-                      variant="field"
-                      icon={<Volume2 className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />}
                       label="Tutor Reading Voice"
-                      align="right"
                       value={voice}
-                      onChange={(val) => setVoice(val)}
-                      options={NATURAL_VOICE_OPTIONS.map(
-                        (v): CourseDropdownOption<NaturalVoiceName> => ({
-                          value: v.id,
-                          label: v.label,
-                          subtitle: v.description,
-                        })
-                      )}
-                    />
+                      onChange={(e) => setVoice(e.target.value as NaturalVoiceName)}
+                    >
+                      {NATURAL_VOICE_OPTIONS.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </Select>
                   </div>
                 )}
               </div>

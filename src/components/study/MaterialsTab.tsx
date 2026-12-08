@@ -1049,11 +1049,12 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                       )}
 
                       {(!mat.previewImageUrl || showOcrText) && (
-                        <div className="max-h-[540px] overflow-y-auto rounded-2xl">
+                        <div className="max-h-[540px] overflow-y-auto pt-1">
                           <ReviewerSheet
                             title={mat.title}
                             course={mat.course}
                             content={mat.extractedText}
+                            embedded
                           />
                         </div>
                       )}

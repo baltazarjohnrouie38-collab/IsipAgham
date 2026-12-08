@@ -13,13 +13,13 @@ import {
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
-  Layers,
   NotebookPen,
   Plus,
   Presentation,
   Send,
   Sigma,
   Trophy,
+  Zap,
 } from 'lucide-react';
 import { useAuth, getLocalDateKey } from '../contexts/AuthContext';
 import { useCalculator } from '../contexts/CalculatorContext';
@@ -27,16 +27,10 @@ import { useNotifications } from '../contexts/NotificationContext';
 import { ALL_LESSONS } from '../data/lessons';
 import { prefetchRoute } from '../lib/routePrefetch';
 import { isStrugglingCard, subscribeLeaderboard } from '../lib/studyService';
-import type { LeaderboardEntry } from '../types';
+import type { LeaderboardEntry, PhysicsCourse } from '../types';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { GizmoWinkingMascot } from '../components/ui/GizmoWinkingMascot';
-import {
-  LessonsGraphicIcon,
-  NotesGraphicIcon,
-  StudyGraphicIcon,
-  TrophyGraphicIcon,
-} from '../components/ui/PhysicsIcons';
+import { TrophyGraphicIcon } from '../components/ui/PhysicsIcons';
 import { UserAvatar } from '../components/ui/UserAvatar';
 import { JoinLeaderboardModal } from '../components/study/JoinLeaderboardModal';
 
@@ -52,6 +46,55 @@ const RANK_MEDAL_COLORS = [
   'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
   'bg-stone-200 text-stone-700 dark:bg-neutral-800 dark:text-neutral-200',
   'bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300',
+];
+
+const COURSE_SPARK_PROMPTS: Record<
+  PhysicsCourse,
+  Array<{ label: string; question: string }>
+> = {
+  'Physics 1': [
+    {
+      label: 'Projectile Motion',
+      question:
+        'How do I find maximum height and horizontal range for a projectile launched at an angle?',
+    },
+    {
+      label: "Newton's Laws",
+      question:
+        "Show me how to draw a free-body diagram and solve Newton's 2nd Law on an incline.",
+    },
+  ],
+  'Physics 2': [
+    {
+      label: "Bernoulli's Law",
+      question:
+        "Explain Bernoulli's principle in fluid flow with a step-by-step pipe pressure example.",
+    },
+    {
+      label: 'Buoyancy & Archimedes',
+      question:
+        'How do I compute buoyant force and determine if an object floats or sinks?',
+    },
+  ],
+  'Physics 3': [
+    {
+      label: "Ohm's Law & Circuits",
+      question:
+        'Compare equivalent resistance and current in series vs. parallel DC circuits.',
+    },
+    {
+      label: "Faraday's Induction",
+      question:
+        "Explain Faraday's and Lenz's laws when magnetic flux changes inside a coil.",
+    },
+  ],
+};
+
+const EMBLEM_SURPRISE_PROMPTS = [
+  'Why does a spinning ice skater rotate faster when pulling their arms inward?',
+  "How does Pascal's principle allow a small hydraulic piston to lift a heavy car?",
+  'Why do transformers require alternating current instead of steady DC?',
+  'Explain why orbital velocity depends on planet mass and radius, not satellite mass.',
 ];
 
 const ProgressRing: React.FC<{ percent: number; colorClass: string; size?: 'md' | 'lg' }> = ({
@@ -126,11 +169,13 @@ export const HomePage: React.FC = () => {
   const [promptInput, setPromptInput] = useState('');
   const [joinModalOpen, setJoinModalOpen] = useState(false);
   const [sourceMenuOpen, setSourceMenuOpen] = useState(false);
+  const [sparkIndex, setSparkIndex] = useState(0);
   const [libraryTab, setLibraryTab] = useState<'sets' | 'lessons'>(
     studySets.length > 0 ? 'sets' : 'lessons'
   );
   const libraryInitRef = useRef(false);
   const sourceMenuRef = useRef<HTMLDivElement | null>(null);
+  const promptInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!libraryInitRef.current && studySets.length > 0) {
@@ -221,6 +266,27 @@ export const HomePage: React.FC = () => {
     return unfinished.length > 0 ? unfinished : ALL_LESSONS.slice(0, 4);
   }, [completedLessons]);
 
+  const activeCourse = profile?.course || 'Physics 1';
+  const courseSparks = COURSE_SPARK_PROMPTS[activeCourse] || COURSE_SPARK_PROMPTS['Physics 1'];
+  const streakCount = profile?.streakDays ?? 0;
+
+  const heroHeadline =
+    completedLessons.length >= ALL_LESSONS.length
+      ? `All ${ALL_LESSONS.length} Physics lessons conquered, ${displayName}!`
+      : streakCount >= 3
+        ? `${streakCount}-day streak — keep crushing ${activeCourse}, ${displayName}!`
+        : dueTodayCount > 0
+          ? `Level up today — ${dueTodayCount} card${dueTodayCount === 1 ? '' : 's'} ready, ${displayName}!`
+          : `Crack your next ${activeCourse} breakthrough, ${displayName}!`;
+
+  const handleEmblemSpark = () => {
+    const nextPrompt =
+      EMBLEM_SURPRISE_PROMPTS[sparkIndex % EMBLEM_SURPRISE_PROMPTS.length];
+    setSparkIndex((i) => i + 1);
+    setPromptInput(nextPrompt);
+    promptInputRef.current?.focus();
+  };
+
   const handlePromptSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const q = promptInput.trim();
@@ -233,26 +299,38 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="space-y-6 sm:space-y-7">
-      {/* 1. IsipAgham Command Hero */}
-      <section className="pt-0 flex flex-col items-center text-center space-y-4 sm:space-y-5">
-        <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-4">
-          <div className="shrink-0 flex items-center justify-center -my-2 sm:my-0">
-            <GizmoWinkingMascot />
-          </div>
-          <div className="sm:text-left space-y-0.5 min-w-0 max-w-full">
-            <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 break-words">
-              Kumusta, {displayName} · Grade 12 {profile?.course || 'Physics 1'}
+      {/* 1. Centered Peabody Prompt Hero */}
+      <section className="relative pt-2 sm:pt-4 pb-1 space-y-5 sm:space-y-6">
+        <div className="flex items-center justify-center gap-3.5 sm:gap-4 max-w-2xl mx-auto">
+          <button
+            type="button"
+            onClick={handleEmblemSpark}
+            title="Tap for a Physics curiosity prompt"
+            aria-label="Fill a sample Physics question into the tutor prompt"
+            className="group p-1 rounded-[18px] bg-white/95 dark:bg-neutral-900 border border-slate-200/75 dark:border-white/12 shadow-sm hover:shadow-md hover:scale-105 hover:-rotate-2 active:scale-95 transition-all duration-200 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
+          >
+            <img
+              src={`${import.meta.env.BASE_URL}isipagham-icon-192.png`}
+              alt="IsipAgham Mr. Peabody emblem"
+              className="h-12 w-12 sm:h-14 sm:w-14 rounded-[14px] object-cover block"
+              draggable={false}
+            />
+          </button>
+          <div className="min-w-0 text-left">
+            <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums">
+              Grade 12 {activeCourse} · {completedLessons.length}/{ALL_LESSONS.length} mastered ·{' '}
+              {streakCount}d streak · {(profile?.xp ?? 0).toLocaleString()} XP
             </p>
-            <h1 className="font-display text-2xl min-[380px]:text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white text-balance break-words">
-              What will you master today?
+            <h1 className="font-display text-2xl min-[380px]:text-[28px] sm:text-[32px] font-extrabold tracking-tight leading-tight text-slate-950 dark:text-white text-balance">
+              {heroHeadline}
             </h1>
           </div>
         </div>
 
-        {/* AI Ask & Material Import Bar */}
+        {/* AI Ask & Material Import Pill Bar */}
         <form
           onSubmit={handlePromptSubmit}
-          className="w-full max-w-2xl flex items-center gap-2 relative z-30"
+          className="w-full max-w-2xl mx-auto flex items-center gap-2.5 relative z-30"
         >
           <div ref={sourceMenuRef} className="relative shrink-0">
             <button
@@ -262,7 +340,7 @@ export const HomePage: React.FC = () => {
               aria-haspopup="menu"
               aria-label="Add study source or open Physics tool"
               title="Add PDF, PowerPoint, Photo, Notes, or Calculator"
-              className={`liquid-glass h-11 w-11 sm:h-12 sm:w-12 rounded-full text-slate-700 dark:text-slate-100 hover:-translate-y-0.5 active:scale-[0.95] inline-flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+              className={`h-11 w-11 sm:h-12 sm:w-12 rounded-full bg-white/95 dark:bg-neutral-900/95 border border-slate-200/80 dark:border-white/15 shadow-sm text-slate-700 dark:text-slate-100 hover:-translate-y-0.5 active:scale-[0.95] inline-flex items-center justify-center shrink-0 transition-all cursor-pointer ${
                 sourceMenuOpen ? 'ring-4 ring-[#007AFF]/20 text-[#007AFF] dark:text-sky-300' : ''
               }`}
             >
@@ -368,12 +446,13 @@ export const HomePage: React.FC = () => {
 
           <div className="relative flex-1 min-w-0">
             <input
+              ref={promptInputRef}
               type="text"
               value={promptInput}
               onChange={(e) => setPromptInput(e.target.value)}
-              placeholder="Ask AI Tutor about projectile motion, Ohm's law, or your notes..."
+              placeholder="Ask any Physics 1–3 problem, derivation, or concept..."
               aria-label="Ask AI Physics Tutor a question"
-              className="w-full h-11 sm:h-12 pl-4 sm:pl-5 pr-12 rounded-full liquid-glass-strong text-sm sm:text-base text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-[#007AFF]/20"
+              className="w-full h-11 sm:h-12 pl-4 sm:pl-5 pr-12 rounded-full border border-slate-200/80 dark:border-white/15 bg-white/95 dark:bg-neutral-900/95 shadow-sm text-sm sm:text-base text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-[#007AFF]/20"
             />
             <button
               type="submit"
@@ -385,63 +464,38 @@ export const HomePage: React.FC = () => {
           </div>
         </form>
 
-        {/* 3 Crisp Studio Entry Tiles */}
-        <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
-          <Link
-            to="/study?tab=flashcards"
-            onPointerEnter={() => prefetchRoute('/study')}
-            onTouchStart={() => prefetchRoute('/study')}
-            className="apple-surface group rounded-[20px] p-3.5 flex items-center gap-3 hover:-translate-y-0.5 transition-all"
-          >
-            <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center shrink-0">
-              <StudyGraphicIcon className="h-5.5 w-5.5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-slate-950 dark:text-white group-hover:text-[#007AFF] dark:group-hover:text-sky-300 transition-colors">
-                Active Recall
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                {dueTodayCount > 0 ? `${dueTodayCount} due today` : 'Cards & quizzes'}
-              </p>
-            </div>
-          </Link>
+        {/* Interactive Physics Sparks & Direct Actions */}
+        <div className="max-w-2xl mx-auto flex flex-wrap items-center justify-center gap-2">
+          {courseSparks.map((spark) => (
+            <button
+              key={spark.label}
+              type="button"
+              onClick={() => navigate(`/ai?q=${encodeURIComponent(spark.question)}`)}
+              className="liquid-glass min-h-[36px] px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 hover:text-[#007AFF] dark:hover:text-sky-300 transition-all cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Zap className="h-3.5 w-3.5 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
+              <span>{spark.label}</span>
+            </button>
+          ))}
+
+          {nextLesson && (
+            <Link
+              to={`/lessons/${nextLesson.id}`}
+              onPointerEnter={() => prefetchRoute(`/lessons/${nextLesson.id}`)}
+              className="liquid-glass min-h-[36px] px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 hover:text-[#007AFF] dark:hover:text-sky-300 transition-all whitespace-nowrap shrink-0"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
+              <span className="tabular-nums">Next: {nextLesson.code}</span>
+            </Link>
+          )}
 
           <Link
-            to="/study?tab=materials"
-            onPointerEnter={() => prefetchRoute('/study')}
-            onTouchStart={() => prefetchRoute('/study')}
-            className="apple-surface group rounded-[20px] p-3.5 flex items-center gap-3 hover:-translate-y-0.5 transition-all"
+            to="/visualizer"
+            onPointerEnter={() => prefetchRoute('/visualizer')}
+            className="liquid-glass min-h-[36px] px-3.5 py-1.5 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:-translate-y-0.5 hover:text-[#007AFF] dark:hover:text-sky-300 transition-all whitespace-nowrap shrink-0"
           >
-            <div className="h-10 w-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center shrink-0">
-              <NotesGraphicIcon className="h-5.5 w-5.5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-slate-950 dark:text-white group-hover:text-[#007AFF] dark:group-hover:text-sky-300 transition-colors">
-                Upload &amp; Build
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                PDF, slides, photo, text
-              </p>
-            </div>
-          </Link>
-
-          <Link
-            to="/lessons"
-            onPointerEnter={() => prefetchRoute('/lessons')}
-            onTouchStart={() => prefetchRoute('/lessons')}
-            className="apple-surface group rounded-[20px] p-3.5 flex items-center gap-3 hover:-translate-y-0.5 transition-all"
-          >
-            <div className="h-10 w-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 flex items-center justify-center shrink-0">
-              <LessonsGraphicIcon className="h-5.5 w-5.5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-slate-950 dark:text-white group-hover:text-[#007AFF] dark:group-hover:text-sky-300 transition-colors">
-                DepEd Lessons
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                {completedLessons.length}/{ALL_LESSONS.length} done
-              </p>
-            </div>
+            <Box className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400 shrink-0" aria-hidden="true" />
+            <span>Launch 3D Lab</span>
           </Link>
         </div>
       </section>

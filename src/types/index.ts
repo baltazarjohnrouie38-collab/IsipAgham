@@ -16,6 +16,20 @@ export type ChecklistKey =
   | 'check_dashboard_leaderboard'
   | 'add_home_screen';
 
+export type AchievementId =
+  | 'first_lesson'
+  | 'physics_1_master'
+  | 'physics_2_master'
+  | 'physics_3_master'
+  | 'all_66_lessons'
+  | 'perfect_quiz'
+  | 'quiz_sharpshooter'
+  | 'flashcard_veteran'
+  | 'streak_7'
+  | 'xp_1000'
+  | 'all_3d_labs'
+  | 'study_week_pro';
+
 export interface UserProfile {
   uid: string;
   username: string;
@@ -43,6 +57,9 @@ export interface UserProfile {
   lessonsCompleted: string[];
   visitedCourses: PhysicsCourse[];
   checklist: Partial<Record<ChecklistKey, boolean>>;
+  achievements?: Partial<Record<AchievementId, number>>;
+  perfectQuizCount?: number;
+  highScoreQuizCount?: number;
   leaderboardJoined?: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;

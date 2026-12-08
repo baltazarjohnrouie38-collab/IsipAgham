@@ -26,6 +26,7 @@ import { AlertBanner } from '../components/ui/AlertBanner';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { CourseDropdown, type CourseDropdownOption } from '../components/ui/CourseDropdown';
+import { Logo } from '../components/ui/Logo';
 import { OfflineBanner } from '../components/ui/OfflineBanner';
 import { PWAInstallButton } from '../components/ui/PWAInstallButton';
 
@@ -219,17 +220,10 @@ export const AuthPage: React.FC = () => {
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-3.5 sm:px-4 py-5 sm:py-10">
         <div className="ios-card-spring w-full max-w-[460px] liquid-glass-strong rounded-[28px] sm:rounded-[32px] p-5 sm:p-8 space-y-5 sm:space-y-6">
           <div className="flex flex-col items-center text-center space-y-3">
-            <div className="inline-flex items-center gap-2.5 leading-none">
-              <img
-                src="/isipagham-icon-192.png"
-                alt="IsipAgham mascot logo"
-                className="h-11 w-11 rounded-[14px] object-contain shrink-0 block drop-shadow-xs"
-                referrerPolicy="no-referrer"
-              />
-              <h1 className="font-display text-2xl font-extrabold tracking-tight leading-none text-slate-950 dark:text-white inline-block translate-y-[0.5px]">
-                IsipAgham
-              </h1>
-            </div>
+            <Logo
+              size="md"
+              className="gap-2.5 [&_img]:h-11 [&_img]:w-11 [&_span]:text-2xl [&_span]:font-extrabold [&_span]:text-slate-950 dark:[&_span]:text-white"
+            />
 
             <div className="space-y-1">
               <p className="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-950 dark:text-white">

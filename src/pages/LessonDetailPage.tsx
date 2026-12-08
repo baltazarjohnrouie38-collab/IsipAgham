@@ -28,6 +28,7 @@ import {
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useSpeech } from '../hooks/useSpeech';
 import { generateStudySetApi } from '../lib/api';
+import { cacheSingleLessonOffline } from '../lib/offlineLessonsCache';
 import { playUiSound } from '../lib/sound';
 import { saveStudySet, subscribeStudySets } from '../lib/studyService';
 import type { StudySet } from '../types';
@@ -77,6 +78,12 @@ export const LessonDetailPage: React.FC = () => {
     setActionError(null);
     stop();
   }, [lessonId]);
+
+  useEffect(() => {
+    if (lesson) {
+      void cacheSingleLessonOffline(lesson);
+    }
+  }, [lesson]);
 
   const lessonSets = useMemo(
     () => (lesson ? studySets.filter((s) => s.lessonId === lesson.id) : []),

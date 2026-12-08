@@ -52,7 +52,8 @@ service cloud.firestore {
           'xp', 'weeklyXp', 'weekKey', 'streakDays', 'lastStudyDate',
           'todayStudyDate', 'todayStudySeconds', 'totalStudySeconds',
           'cardsReviewedCount', 'aiQuestionsAsked', 'lessonsCompleted',
-          'classCode', 'visitedCourses', 'checklist', 'leaderboardJoined',
+          'classCode', 'visitedCourses', 'checklist', 'achievements',
+          'perfectQuizCount', 'highScoreQuizCount', 'leaderboardJoined',
           'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
@@ -78,10 +79,13 @@ service cloud.firestore {
         && (!('totalStudySeconds' in data) || (data.totalStudySeconds is int && data.totalStudySeconds >= 0 && data.totalStudySeconds <= 100000000))
         && (!('cardsReviewedCount' in data) || (data.cardsReviewedCount is int && data.cardsReviewedCount >= 0 && data.cardsReviewedCount <= 10000000))
         && (!('aiQuestionsAsked' in data) || (data.aiQuestionsAsked is int && data.aiQuestionsAsked >= 0 && data.aiQuestionsAsked <= 1000000))
-        && (!('lessonsCompleted' in data) || (data.lessonsCompleted is list && data.lessonsCompleted.size() <= 60 && (data.lessonsCompleted.size() == 0 || (data.lessonsCompleted[0] is string && data.lessonsCompleted[0].size() <= 20))))
+        && (!('lessonsCompleted' in data) || (data.lessonsCompleted is list && data.lessonsCompleted.size() <= 100 && (data.lessonsCompleted.size() == 0 || (data.lessonsCompleted[0] is string && data.lessonsCompleted[0].size() <= 20))))
         && (!('classCode' in data) || (data.classCode is string && data.classCode.size() <= 20))
         && (!('visitedCourses' in data) || (data.visitedCourses is list && data.visitedCourses.size() <= 3 && (data.visitedCourses.size() == 0 || isValidCourse(data.visitedCourses[0]))))
         && (!('checklist' in data) || (data.checklist is map && data.checklist.size() <= 20))
+        && (!('achievements' in data) || (data.achievements is map && data.achievements.size() <= 30))
+        && (!('perfectQuizCount' in data) || (data.perfectQuizCount is int && data.perfectQuizCount >= 0 && data.perfectQuizCount <= 10000))
+        && (!('highScoreQuizCount' in data) || (data.highScoreQuizCount is int && data.highScoreQuizCount >= 0 && data.highScoreQuizCount <= 10000))
         && (!('leaderboardJoined' in data) || data.leaderboardJoined is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -231,7 +235,8 @@ service cloud.firestore {
           'notificationTime', 'fcmToken', 'xp', 'weeklyXp', 'weekKey',
           'streakDays', 'lastStudyDate', 'todayStudyDate', 'todayStudySeconds',
           'totalStudySeconds', 'cardsReviewedCount', 'aiQuestionsAsked',
-          'lessonsCompleted', 'visitedCourses', 'checklist', 'leaderboardJoined',
+          'lessonsCompleted', 'visitedCourses', 'checklist', 'achievements',
+          'perfectQuizCount', 'highScoreQuizCount', 'leaderboardJoined',
           'updatedAt'
         ]);
       allow delete: if isValidId(userId) && isOwner(userId);

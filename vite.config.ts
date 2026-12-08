@@ -15,17 +15,11 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'favicon.ico',
           'isipagham-favicon-32.png',
           'isipagham-apple-touch-icon.png',
           'isipagham-icon-192.png',
           'isipagham-icon-512.png',
           'isipagham-maskable-512.png',
-          'favicon-32x32.png',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
           'dog-logo.jpg',
         ],
         manifest: {

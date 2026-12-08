@@ -384,12 +384,15 @@ export const AppShell: React.FC = () => {
 
       {/* Mobile & Tablet Fixed Floating Top Bar */}
       <div className="lg:hidden fixed top-0 inset-x-0 z-30 pointer-events-none">
-        <OfflineBanner className="pointer-events-auto" />
+        <OfflineBanner
+          className="pointer-events-auto"
+          onBrowseOffline={() => navigate('/lessons')}
+        />
         <header className="pointer-events-auto mt-[max(0.5rem,env(safe-area-inset-top))] mx-3 sm:mx-6 md:mx-auto md:w-[calc(100%-3rem)] max-w-5xl max-w-full overflow-hidden h-12 sm:h-13 liquid-glass rounded-full pl-2.5 pr-2 sm:px-3.5 flex items-center justify-between gap-2">
           <NavLink to="/" className="inline-flex items-center focus-visible:outline-none shrink-0 min-w-0">
             <Logo
               size="sm"
-              className="gap-1.5 min-[380px]:gap-2 [&_img]:h-7 [&_img]:w-7 min-[380px]:[&_img]:h-8 min-[380px]:[&_img]:w-8 [&_span]:text-[13px] min-[380px]:[&_span]:text-[15px]"
+              className="gap-1.5 min-[380px]:gap-2 [&_svg]:h-7 [&_svg]:w-7 min-[380px]:[&_svg]:h-8 min-[380px]:[&_svg]:w-8 [&_span]:text-[13px] min-[380px]:[&_span]:text-[15px]"
             />
           </NavLink>
 
@@ -455,7 +458,7 @@ export const AppShell: React.FC = () => {
       <div className="relative z-10 flex-1 lg:pl-76 flex flex-col min-w-0">
         {/* Desktop Quiet Utility Strip (sticky in flow so it never overlaps PageHeader) */}
         <div className="hidden lg:flex lg:flex-col sticky top-0 z-20 backdrop-blur-md bg-[#F2F2F7]/75 dark:bg-[#050B16]/75">
-          <OfflineBanner />
+          <OfflineBanner onBrowseOffline={() => navigate('/lessons')} />
           <header className="flex items-center justify-end gap-2.5 px-8 pt-4 pb-2.5">
             <Link
               to="/study?tab=schedule"
