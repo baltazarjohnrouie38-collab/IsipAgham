@@ -1,102 +1,164 @@
 # IsipAgham
 
-> **"Aral Physics, libre para sa lahat. Kaya mo 'yan!"**
-> A free, mobile-first browser study application for Grade 12 Academic Track students in the Philippines covering **Physics 1, Physics 2, and Physics 3**. Runs online in any modern browser and can be added to Android and iPhone home screens via Web App Manifest (online-only; no offline mode).
+> **"Aral Physics, libre para sa lahat. Kaya mo 'yan!"**  
+> A free, responsive Physics study web application for Grade 12 Senior High School STEM students in the Philippines covering **Physics 1, Physics 2, and Physics 3**. Hosted on **Cloudflare Workers** (`https://isipagham.isipagham.workers.dev/`) with **Firebase Authentication & Cloud Firestore**, **Google Gemini AI**, **Three.js 3D simulations**, and offline **PWA** study-pack support.
+
+---
+
+## Application Overview
+
+IsipAgham brings together DepEd Grade 12 Physics curriculum lessons, an interactive 3D simulation lab, an AI Physics Assistant, an automated study-set generator (Reviewer, Flashcards, and Quizzes), a formula bank, and focused study-tracking tools inside a unified web and installable mobile experience.
+
+---
+
+## Physics Lesson Inventory (66 Lessons)
+
+All **66 built-in lessons** are organized strictly under three courses:
+
+| Course | Lessons | IDs / Codes | Core Topics Covered |
+| --- | --- | --- | --- |
+| **Physics 1** | **25** | `1.1–1.11`, `2.1–2.14` | Physics in society, SI units, precision/uncertainty, 1D & 2D kinematics, projectiles, circular motion, relative velocity, forces & FBDs, vector addition, Newton's laws, work & power, energy conservation, momentum & collisions, rotational kinematics, torque, moment of inertia, angular momentum, oscillations, and SHM. |
+| **Physics 2** | **22** | `3.1–3.22` | Universal gravitation, gravitational potential energy & escape speed, fluid properties, Pascal's principle, buoyancy, continuity equation, Bernoulli's principle, heat transfer, temperature scales, calorimetry, phase changes, thermal expansion, Zeroth/First/Second laws of thermodynamics, P-V processes, heat engines, efficiency limits, refrigerators, and sustainable energy. |
+| **Physics 3** | **19** | `P3.1–P3.19` | Electric charge & quantization, Coulomb's law, electric fields & flux/Gauss's law, electric potential & potential energy, capacitors & dielectrics, electric current, Ohm's law, series & parallel resistor circuits, Kirchhoff's rules, RC/electrical safety, magnets & magnetic forces, Biot-Savart & Ampère's laws, Faraday's & Lenz's laws, generators, inductance, and AC circuits/transformers. |
+| **Total** | **66** | — | **Complete Physics 1 + Physics 2 + Physics 3 library** |
+
+Each lesson includes:
+- Learning objectives & DepEd STEM competency alignment metadata (`depedStandards.ts` + course enrichments)
+- KaTeX-rendered formulas (`$...$` / `$$...$$`), key terms with symbols/units, and real-world Philippine & STEM examples
+- Step-by-step worked examples, DepEd exam common-mistake notes, and 2 interactive self-check questions
+- Lesson-level interactive matching/order/challenge activity (`LessonInteractiveActivity`)
+- Previous / Next lesson navigation, Text-to-Speech, and 1-tap links to **3D Lab**, **Ask the AI**, **Flashcards**, and **Quiz**
 
 ---
 
 ## Core Features
 
-- **47 Built-in Curriculum Lessons (Terms 1, 2, and 3 only — no Term 4)**:
-  - **Term 1 (Physics 1)**: Measurements and Translational Kinematics (`1.1–1.11`)
-  - **Term 2 (Physics 1)**: Dynamics (`2.1–2.14`)
-  - **Term 3 (Physics 2)**: Gravity, Fluid Mechanics, Heat, and Thermodynamics (`3.1–3.22`)
-  - Each lesson includes a clear learning objective, KaTeX-rendered formulas, humanist-serif explanation (`Source Serif 4`), worked example, 2 interactive check questions, Text-to-Speech, and 1-tap buttons for **Make Flashcards**, **Quiz Me**, **Ask the AI**, **3D Lab**, and **Next Lesson**.
-- **AI Note-to-Study-Set Generator**: Upload `.pdf`, `.pptx`, `.docx`, photo notes (`.png`/`.jpg` OCR), or paste text to generate KaTeX flashcards, a structured reviewer summary, and mixed quizzes (Multiple Choice, True/False, and Short Answer).
-- **SM-2 Spaced Repetition Flashcards**: Honest 4-button rating (**Again / Hard / Good / Easy**) with live next-interval previews (`10m`, `12h`, `1d`, `4d`), **"Due Today"** queue, inline set renaming, and card add/edit/delete.
-- **Calm Focus Pomodoro Timer**: Adjustable work/break intervals, **Calm Full-Screen** SVG progress ring mode, audio chime + vibration cue, and a visible session log.
-- **Streaks, Daily Goal & Class Leaderboard**: Tracks daily streaks, daily minute goals, per-term lesson completion, quiz trends, and Weekly / All-Time class leaderboards filtered by optional class code (usernames and XP only; every new student starts at `0 XP`).
-- **Lesson-Aware AI Tutor**: Supports grounding in any of the 47 built-in lessons or uploaded materials, KaTeX equations, and an **"Explain like I'm 12"** toggle.
-- **18 Interactive 3D Simulations (Three.js)**: Real-time sliders and live readouts across Physics 1, 2, and 3, including a Heat Engine PV cycle with live **Net Work ($W_{\text{net}}$)**, **Heat Absorbed ($Q_{\text{in}}$)**, **Engine Efficiency ($e$)**, and **Carnot Max Efficiency**.
+- **Physics Lessons & Formula Bank (`/lessons`, `/lessons/:lessonId`, `/formulas`)**:
+  - 66 structured lessons across **Physics 1 (25)**, **Physics 2 (22)**, and **Physics 3 (19)**.
+  - Formula reference sheet covering 66 grouped lesson equations, 8 physical constants, copy-to-clipboard formatting, and a quick physics calculation helper.
+- **AI Physics Assistant powered by Gemini (`/ai`)**:
+  - Multi-thread saved chat history in Cloud Firestore (`aiChatSessions` + `aiMessages`).
+  - Grounded in any selected built-in lesson or uploaded study material, with **"Explain like I'm 12"** toggle, step-by-step KaTeX math (`**Given:**`, `**Formula:**`, `**Step-by-step Solution:**`, `**Final Answer:**`), equation keyboard helper, empty/invalid-input guards, and retry/error feedback.
+- **Document Upload & Learning-Material Processing (`/study?tab=materials`)**:
+  - Upload `.pdf`, `.pptx`, `.docx`, `.txt`, `.md`, `.csv`, photo notes (`.png`, `.jpg`, `.jpeg`, `.webp` via Gemini OCR), or paste study text directly.
+  - Redacts common email addresses and Philippine mobile numbers server-side before Gemini processing.
+- **Reviewer, Flashcards & Quiz Generation (`/study`)**:
+  - Generates structured **Markdown + KaTeX Reviewers** (with normalized equations and comparison tables), **SM-2 Spaced Repetition Flashcards** (4-rating **Again / Hard / Good / Easy**, SM-2 Schedule Horizon & Priority Radar, card add/edit/delete, set renaming), and **Mixed Quizzes** (**MCQ**, **True/False**, **Short Answer** with explanations and XP rewards).
+- **Interactive Lab & 3D Physics Visualizers (`/visualizer`, `/study?tab=interactive`)**:
+  - **18 interactive Three.js 3D simulations** (`7` Physics 1, `6` Physics 2, `5` Physics 3) with automatic WebGL/2D fallback rendering, parameter sliders, live physical readouts, and **Scenario Studio** cloud saving (`visualizerScenarios`).
+- **Pomodoro Timer, Student Dashboard & Achievements (`/study?tab=timer`, `/`, `/profile`, `/checklist`)**:
+  - Adjustable focus/break Pomodoro timer with audio/vibration cues and session logging (`studySessions`).
+  - Student dashboard (`HomePage`), XP & daily study goal tracking, daily streak counter, 12 unlockable achievement badges (`achievements.ts`), **Physics Master Tier** visual progress bar (`PhysicsMasterProgress`), and Study Checklist (`ChecklistPage`).
+- **Natural Text-to-Speech**:
+  - Server-side `/api/tts` supporting **ElevenLabs** (when configured) and **Gemini TTS** (`gemini-3.8-flash-lite-tts` / `gemini-3.8-flash-tts`) with clean math-to-speech normalization and automatic browser **Web Speech API** fallback.
+- **Notifications, Dark Mode & Leaderboard (`/notifications`, `/profile`)**:
+  - Persistent light/dark theme (`ThemeContext`), in-app notification feed + Web Push via **Firebase Cloud Messaging (`public/firebase-messaging-sw.js`)**, and an **opt-in Global Leaderboard** (Weekly and All-Time XP).
+- **Offline PWA & Downloadable 66-Lesson Pack**:
+  - Installable Web App (`vite-plugin-pwa`, `manifest.webmanifest`) with an enhanced `OfflineBanner` showing cached counts by course, download speed/progress, and a **Download All Lessons** offline study pack stored locally alongside queued IndexedDB + Background Sync progress updates.
 
 ---
 
-## Tech Stack
+## Tech Stack & Architecture
 
-- **Frontend**: React 19, Vite, TypeScript, Tailwind CSS v4, React Router, KaTeX (`katex`)
-- **3D Visualizer**: Three.js (`three`, `@react-three/fiber`, `@react-three/drei`) with lazy per-scene loading
-- **Backend / AI**: Express (`server.ts` for local & preview runtime) and Firebase Cloud Functions v2 (`functions/src/index.ts`) calling **Google Gemini API (`@google/genai`)** strictly server-side
-- **Database & Auth**: Firebase Authentication (Username + Password with optional email, or Google Sign-In) & Cloud Firestore
-- **Home Screen Support**: `public/manifest.webmanifest` (`standalone`) + PNG icons (`192x192`, `512x512`, `apple-touch-icon.png`) and `"No Internet Connection"` banner when offline (no offline caching)
-
----
-
-## Environment Variables
-
-Copy `.env.example` to `.env` and set the values for your deployment:
-
-| Variable | Where Used | Description |
-| --- | --- | --- |
-| `GEMINI_API_KEY` | Server / Cloud Functions only | Google Gemini API key (never exposed to the client) |
-| `APP_URL` | Server | Hosted application URL |
-| `VITE_STUDY_SURVEY_URL` | Client (`ChecklistPage`) | External Google Form URL for end-of-week evaluation |
-| `VITE_FIREBASE_VAPID_KEY` | Client (`notifications.ts`) | Optional Web Push VAPID public key for Firebase Cloud Messaging |
+- **Frontend**: React 19, TypeScript, Vite 8 (`vite-plugin-pwa`), Tailwind CSS v4 (`@tailwindcss/vite`), React Router v7, KaTeX, Lucide React, Motion
+- **3D Rendering**: Three.js (`three`, `@react-three/fiber`, `@react-three/drei`) with dynamic lazy loading per simulation scene
+- **Production Edge Backend (Cloudflare Workers)**: `worker.ts` configured via `wrangler.jsonc` serving `/api/*` routes first and static `./dist` SPA assets via `env.ASSETS` (with `functions/api/ai-chat.ts` kept for Cloudflare Pages Functions compatibility)
+- **Local Full-Stack Server**: Express (`server.ts` with `tsx` & Vite middleware on port `3000`) plus `server/` modules (`gemini.ts`, `extract.ts`, `elevenlabs.ts`, `verifyAuth.ts`, `rateLimit.ts`)
+- **Database, Auth & Messaging**: Firebase Authentication (Email/Password with optional username-derived auth email mapping, plus Google Sign-In), Cloud Firestore (with `firestore.rules` + unit tests in `firestore.rules.test.ts`), and Firebase Cloud Messaging (`public/firebase-messaging-sw.js`)
+- **AI & Audio APIs**: Google Gemini API (`@google/genai` on Express / REST in `worker.ts`, primary `gemini-4-hydrogen` with `gemini-3.1-flash-lite` fallback) and optional ElevenLabs TTS API
 
 ---
 
-## Local Setup & Running
+## Backend API Endpoints
+
+All `/api/*` `POST` endpoints require a valid `Authorization: Bearer <Firebase ID Token>` header and never expose API keys to the client.
+
+| Endpoint | Method | Auth | Purpose |
+| --- | --- | --- | --- |
+| `/api/health` | `GET` | Public | Health check & server/worker AI/TTS configuration status |
+| `/api/ai-chat` | `GET` / `POST` | `POST` requires Bearer token | Physics 1–3 AI Assistant with conversation history, ELI12 mode, and lesson/material grounding |
+| `/api/extract` | `POST` | Bearer token (`multipart/form-data`) | Extracts & PII-redacts text from `.pdf`, `.pptx`, `.docx`, `.txt`, `.md`, `.csv`, and image files (`.png`, `.jpg`, `.jpeg`, `.webp` via OCR) up to 10 MB |
+| `/api/generate-study-set` | `POST` | Bearer token | Generates normalized Markdown reviewer, SM-2 flashcards, and mixed quiz questions from extracted study text |
+| `/api/tts` | `GET` / `POST` | `POST` requires Bearer token | Synthesizes natural spoken Physics explanations via ElevenLabs or Gemini TTS |
+
+---
+
+## Installation & Local Development
+
+### Prerequisites
+
+- **Node.js** `20+` (tested on Node `22`) and `npm`
+- A **Google Gemini API key** (`GEMINI_API_KEY`) for AI tutor, image/PDF OCR on Workers, TTS, and study-set generation
+- Optional **ElevenLabs API key** (`ELEVENLABS_API_KEY`) for ElevenLabs voice synthesis (falls back to Gemini TTS / browser Web Speech)
+
+### Setup & Commands
 
 1. Install dependencies:
    ```bash
    npm install
    ```
-2. Create `.env` from `.env.example` and configure `GEMINI_API_KEY`.
-3. Start the full-stack development server (Express API + Vite on port `3000`):
+2. Copy `.env.example` to `.env` and fill in your server-side secrets (never commit `.env`):
+   ```bash
+   cp .env.example .env
+   ```
+3. Start the full-stack development server (Express API + Vite frontend on `http://localhost:3000`):
    ```bash
    npm run dev
    ```
-4. Typecheck, lint, and build for production:
+4. Run TypeScript typechecking and production Vite build:
    ```bash
    npm run lint
    npm run build
    ```
+5. Run ESLint security/code rules check or production Express start:
+   ```bash
+   npx eslint .
+   npm start
+   ```
 
 ---
 
-## Editing the 47 Built-in Lessons (Terms 1–3 JSON Data)
+## Environment Variables
 
-All 47 built-in lessons live in structured JSON files under `src/data/lessons/`:
+See `.env.example` for the full template:
 
-- `src/data/lessons/term1.json` — Lessons `1.1` through `1.11` (Physics 1)
-- `src/data/lessons/term2.json` — Lessons `2.1` through `2.14` (Physics 1)
-- `src/data/lessons/term3.json` — Lessons `3.1` through `3.22` (Physics 2)
-- `src/data/lessons/index.ts` — Exports `TERMS_META`, `ALL_LESSONS`, `getLessonById`, `getNextLesson`, and `buildLessonStudyText`
-
-Each lesson object follows the `BuiltInLesson` schema in `src/types/index.ts`:
-- `id`, `term` (`1 | 2 | 3`), `code`, `title`, `course`
-- `objective`, `keyFormula` (supports `$...$` KaTeX)
-- `explanation` (includes clear `[Teacher/Module Placeholder]` blocks where schools can insert DepEd SLM figures, class lab instructions, or Filipino context notes)
-- `workedExample`: `{ problem, solutionSteps[], finalAnswer }`
-- `checkQuestions`: 2 multiple-choice items with `{ question, choices[], correctIndex, explanation }`
-- `suggestedSceneId`: optional ID matching a 3D simulation in `src/components/visualizer/scenesCatalog.ts`
-
-To customize any lesson with school-specific module notes, edit the corresponding JSON entry in `term1.json`, `term2.json`, or `term3.json` and rebuild.
+| Variable | Scope | Description |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Server / Cloudflare Worker secret | Required for `/api/ai-chat`, `/api/generate-study-set`, Worker PDF/image OCR, and Gemini TTS |
+| `ELEVENLABS_API_KEY` | Server / Cloudflare Worker secret | Optional ElevenLabs API key for `/api/tts` primary voice synthesis |
+| `FIREBASE_PROJECT_ID` | Cloudflare Worker optional var | Optional override for Firebase project ID used during JWT verification (defaults to `firebase-applet-config.json` project) |
+| `APP_URL` | Express server optional var | Public origin used by `server.ts` for `/robots.txt`, `/sitemap.xml`, and canonical `<meta>` tags |
+| `VITE_FIREBASE_VAPID_KEY` | Client optional env var | Optional Web Push VAPID public key for Firebase Cloud Messaging reminders |
 
 ---
 
-## Privacy & Study Safeguards (RA 10173)
+## Deployment (Cloudflare Workers)
 
-- Sign up requires only a **username and password** (email is optional); no full name, address, or phone number is collected.
-- Bare usernames map to an internal synthetic auth identifier while storing `username` and optional `email` in Firestore.
-- Public leaderboard (`/leaderboard`) exposes only `uid`, `nickname` (username), `xp`, `weeklyXp`, `weekKey`, and optional `classCode`.
-- Document extraction and AI chat redact common email/phone patterns before calling Gemini.
-- Students can permanently delete their account and all study records (`materials`, `studySets`, `quizAttempts`, `studySessions`, `aiMessages`, `users`, `leaderboard`) from **Profile -> Privacy & Home Screen -> Delete Account & Data**.
+Production builds and edge API routes are configured in `wrangler.jsonc`:
+- **Build output**: `./dist` (`npm run build`)
+- **Worker entrypoint**: `worker.ts` (handles `/api/*` first via `run_worker_first`, then delegates SPA/static asset requests to `env.ASSETS`)
+- **Live URL**: `https://isipagham.isipagham.workers.dev/`
+
+To deploy updates manually using Wrangler:
+
+```bash
+npm run build
+npx wrangler deploy
+```
+
+Ensure secrets (`GEMINI_API_KEY`, and optionally `ELEVENLABS_API_KEY`) are configured in the Cloudflare Worker dashboard or via:
+
+```bash
+npx wrangler secret put GEMINI_API_KEY
+```
+
+*(Note: `.github/workflows/deploy.yml` also contains a GitHub Pages static-site workflow for the frontend bundle if needed, while the primary hosted full-stack deployment uses Cloudflare Workers via `wrangler.jsonc` and `worker.ts`.)*
 
 ---
 
-## Assumptions
+## Privacy, Security & Research Data Policy (RA 10173)
 
-1. **Online-Only Runtime**: As specified, IsipAgham provides a Web App Manifest + PNG icons for Add to Home Screen on Android and iPhone, with no offline service-worker cache; an active internet connection is required for auth, Firestore sync, file extraction, and AI features.
-2. **Term Scope**: Built-in lessons cover Terms 1, 2, and 3 (47 lessons total, Physics 1 & 2) with no Term 4, while Physics 3 remains selectable in Profile settings, Study Materials, AI Tutor, and the 3D Visualizer (electromagnetism & circuits).
-3. **Username Sign-In Mapping**: Firebase Authentication Email/Password provider is used with a deterministic `@users.isipagham.app` internal domain when students omit an optional email address, keeping sign-up friction-free and RA 10173 minimal.
-4. **Placeholder Content**: Lessons include clearly marked `[Teacher/Module Placeholder]` notes so teachers or researchers can drop in local DepEd module references or class lab tasks directly in the `src/data/lessons/term*.json` files.
+- **Minimal Account Collection**: Sign-up collects only a student username/nickname, password, and email (or Google Sign-In); no home address or phone number is collected.
+- **PII Redaction**: `/api/extract`, `/api/generate-study-set`, `/api/ai-chat`, and `/api/tts` redact email addresses and Philippine mobile numbers before sending text to external AI/TTS services.
+- **Account & Data Deletion**: Students can permanently delete their account and cloud records from **Profile -> Delete Account & Data**.
+- **Repository Confidentiality**: Never commit `.env` files, private API keys, access tokens, student records, or **pilot-test / final data-gathering spreadsheets** (`.xlsx`, `.xls`, `.ods`) to the public GitHub repository.

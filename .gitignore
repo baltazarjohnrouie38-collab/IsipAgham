@@ -1,8 +1,17 @@
 node_modules/
 build/
 dist/
+dev-dist/
 coverage/
+.wrangler/
+.firebase/
 .DS_Store
 *.log
 .env*
 !.env.example
+# Research & survey participant spreadsheets (never commit confidential data)
+*.xlsx
+*.xls
+*.ods
+*pilot*survey*
+*data*gathering*

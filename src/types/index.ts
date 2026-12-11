@@ -222,7 +222,6 @@ export interface BuiltInLesson {
   id: string;
   code: string;
   term?: 1 | 2 | 3;
-  termTitle?: string;
   course: PhysicsCourse;
   title: string;
   objective: string;

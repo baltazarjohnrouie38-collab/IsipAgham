@@ -1187,8 +1187,8 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
 
       {/* Study Set Selector, Rename & Sub-mode Tabs */}
       <Card className="space-y-3.5">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-          <div className="flex-1 min-w-0 md:max-w-md space-y-2">
+        <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-3">
+          <div className="w-full xl:flex-1 min-w-0 xl:max-w-lg space-y-2">
             {!renamingSet ? (
               <div className="flex flex-col sm:flex-row sm:items-end gap-2">
                 <div className="flex-1 min-w-0">
@@ -1247,7 +1247,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
             <Button variant="outline" size="sm" onClick={() => onStartQuiz(activeSet.id)}>
               Take Quiz ({activeSet.quizQuestions.length})
             </Button>
@@ -1513,8 +1513,8 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
         </div>
       ) : viewMode === 'reviewer' ? (
         <Card className="space-y-5">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-stone-200/85 dark:border-neutral-800">
-            <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3.5 border-b border-stone-200/85 dark:border-neutral-800">
+            <div className="min-w-0 flex-1 space-y-0.5">
               <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-neutral-100 break-words">
                 {activeSet.title} — Full Reviewer
               </h2>
@@ -1523,7 +1523,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
               </p>
             </div>
 
-            <div className="w-full lg:w-auto flex flex-wrap items-center gap-2">
+            <div className="w-full xl:w-auto flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="secondary"

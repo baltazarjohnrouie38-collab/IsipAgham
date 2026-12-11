@@ -302,8 +302,8 @@ export const Sm2ScheduleSummary: React.FC<Sm2ScheduleSummaryProps> = ({
   return (
     <div className="space-y-5">
       {/* Scope & Quick Action Header */}
-      <Card className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
+      <Card className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="space-y-1 min-w-0 flex-1">
           <div className="flex items-center gap-2 text-xs font-bold text-[#007AFF] dark:text-sky-400">
             <CalendarClock className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>SM-2 Spaced Repetition Schedule</span>
@@ -317,7 +317,7 @@ export const Sm2ScheduleSummary: React.FC<Sm2ScheduleSummaryProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
           {activeSetObj && (
             <div className="inline-flex items-center p-1 rounded-full bg-stone-100 dark:bg-neutral-800 text-xs font-semibold">
               <button

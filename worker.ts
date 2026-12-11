@@ -493,7 +493,7 @@ async function handleExtractPost(request: Request, env: Env): Promise<Response> 
 
     const fileEntry = formData.get("file");
     if (!fileEntry || typeof fileEntry === "string") {
-      return json({ error: "Please attach a PDF, PPTX, DOCX, or image file." }, 400);
+      return json({ error: "Please attach a PDF, PPTX, DOCX, TXT, MD, CSV, or image file." }, 400);
     }
 
     const file = fileEntry as File;
@@ -502,7 +502,7 @@ async function handleExtractPost(request: Request, env: Env): Promise<Response> 
     }
 
     const fileName = (file.name || "").toLowerCase();
-    const mimeType = (file.type || "").toLowerCase();
+    const mimeType = (file.type || "").toLowerCase().split(";")[0].trim();
     const ext = fileName.includes(".") ? `.${fileName.split(".").pop()}` : "";
 
     const isPdf = ext === ".pdf" || mimeType === "application/pdf";
@@ -514,20 +514,28 @@ async function handleExtractPost(request: Request, env: Env): Promise<Response> 
       ext === ".docx" ||
       mimeType ===
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    const isText =
+      ext === ".txt" ||
+      ext === ".md" ||
+      ext === ".csv" ||
+      mimeType === "text/plain" ||
+      mimeType === "text/markdown" ||
+      mimeType === "text/csv" ||
+      mimeType === "application/csv";
     const isImage =
       [".png", ".jpg", ".jpeg", ".webp"].includes(ext) ||
       mimeType.startsWith("image/");
 
-    if (!isPdf && !isPptx && !isDocx && !isImage) {
+    if (!isPdf && !isPptx && !isDocx && !isText && !isImage) {
       return json(
-        { error: "Unsupported file type. Upload PDF, PPTX, DOCX, PNG, JPG, or WEBP." },
+        { error: "Unsupported file type. Upload PDF, PPTX, DOCX, TXT, MD, CSV, PNG, JPG, or WEBP." },
         400
       );
     }
 
     const buffer = await file.arrayBuffer();
     let rawText = "";
-    let sourceType: "pdf" | "pptx" | "docx" | "image" = "pdf";
+    let sourceType: "pdf" | "pptx" | "docx" | "image" | "text" = "pdf";
 
     if (isPptx) {
       sourceType = "pptx";
@@ -535,6 +543,12 @@ async function handleExtractPost(request: Request, env: Env): Promise<Response> 
     } else if (isDocx) {
       sourceType = "docx";
       rawText = await extractDocxText(buffer);
+    } else if (isText) {
+      sourceType = "text";
+      rawText = new TextDecoder().decode(new Uint8Array(buffer)).replace(/^\uFEFF/, "").trim();
+      if (!rawText) {
+        return json({ error: "This text document is empty." }, 400);
+      }
     } else {
       const geminiApiKey = (env?.GEMINI_API_KEY || "").trim();
       if (!geminiApiKey) {
@@ -619,6 +633,134 @@ async function handleExtractPost(request: Request, env: Env): Promise<Response> 
   }
 }
 
+function sampleWholeDocument(raw: string, maxChars = 75000): string {
+  const clean = redact(raw).trim();
+  if (clean.length <= maxChars) return clean;
+  const startLen = Math.floor(maxChars * 0.38);
+  const midLen = Math.floor(maxChars * 0.32);
+  const endLen = maxChars - startLen - midLen;
+  const midStart = Math.max(startLen, Math.floor((clean.length - midLen) / 2));
+  const endStart = Math.max(midStart + midLen, clean.length - endLen);
+  return [
+    clean.slice(0, startLen),
+    "\n\n[... Document Middle Section ...]\n\n",
+    clean.slice(midStart, midStart + midLen),
+    "\n\n[... Document Final Section ...]\n\n",
+    clean.slice(endStart),
+  ].join("");
+}
+
+function normalizeReviewerMarkdown(raw: string): string {
+  let text = String(raw || "")
+    .replace(/\r\n/g, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(
+      /(?<!\\)\\n(?=\s*(?:[#*\-•→\dA-Z$]|Formula|Where|Given|NOTE|TIP|IMPORTANT|Final Answer))/g,
+      "\n"
+    );
+
+  text = text.replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => {
+    const compact = inner.replace(/\s*\n\s*/g, " ").trim();
+    return `\n$$${compact}$$\n`;
+  });
+
+  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_m, inner: string) => {
+    const compact = inner.replace(/\s*\n\s*/g, " ").trim();
+    return `\n$$${compact}$$\n`;
+  });
+
+  text = text.replace(/\*\*(\$\$?[^$\n]+\$\$?)\*\*/g, "$1").replace(/`(\$[^`\n]+\$)`/g, "$1");
+
+  text = text.replace(
+    /\*\*((?:Worked\s+Examples?|Real-Life\s+Examples?|Examples?|Given|Formula|Equation|Step-by-step\s+Solution|Solution|Final\s+Answer|Where|NOTE|TIP|EXAM\s+TRAP|IMPORTANT))\*\*:/gi,
+    "**$1:**"
+  );
+  text = text.replace(
+    /[ \t]+(?=(?:\*\*)?(?:Worked\s+Examples?|Real-Life\s+Examples?|Examples?|Given|Formula|Equation|Step-by-step\s+Solution|Solution|Final\s+Answer|Where|NOTE|TIP|EXAM\s+TRAP|IMPORTANT|Step\s+\d+)(?:\*\*)?:)/gi,
+    "\n"
+  );
+
+  text = text.replace(
+    /([^\n#])[ \t]+(#{2,4}[ \t]+(?=[A-Za-z0-9*$\\]))/g,
+    "$1\n\n$2"
+  );
+
+  text = text.replace(/([^\n])[ \t]+([•→])[ \t]+/g, "$1\n$2 ");
+  text = text.replace(/(:)[ \t]+([-•])[ \t]+/g, "$1\n$2 ");
+  text = text.replace(/([^\n])[ \t]+(-[ \t]+\*\*[^*\n]{2,60}?\*\*:?)/g, "$1\n$2");
+  text = text.replace(/([^\n0-9][.!?;:])[ \t]+(?=\d{1,2}[.)][ \t]+(?:\*\*)?[A-Z$\\])/g, "$1\n");
+
+  text = text
+    .split("\n")
+    .map((line) => {
+      const t = line.trim();
+      if (
+        /^\*\*(?:L\d+|Lesson\s+\d+|Part\s+[IVX\d]+|Module\s+\d+|Topic\s+\d+|\d+\.\s+[A-Z])[^*\n]{2,90}\*\*$/i.test(
+          t
+        )
+      ) {
+        return `## ${t.slice(2, -2).trim()}`;
+      }
+      return line;
+    })
+    .join("\n");
+
+  text = text
+    .split("\n")
+    .map((line) => {
+      const t = line.trim();
+      if (!t) return line;
+      const isPureDiv =
+        t.startsWith("|") &&
+        t.endsWith("|") &&
+        t
+          .slice(1, -1)
+          .split("|")
+          .every((c) => /^:?-{2,}:?$/.test(c.trim()));
+      if (isPureDiv) return line;
+      const divMatch = t.match(/\|(?:\s*:?-{2,}:?\s*\|){2,}/);
+      if (!divMatch) return line;
+
+      const mathTokens: string[] = [];
+      const maskedLine = t.replace(/(\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g, (m) => {
+        const tok = `\u0000M${mathTokens.length}\u0000`;
+        mathTokens.push(m);
+        return tok;
+      });
+      const firstPipe = maskedLine.indexOf("|");
+      const lead = firstPipe > 0 ? maskedLine.slice(0, firstPipe).trim() : "";
+      const rest = firstPipe > 0 ? maskedLine.slice(firstPipe).trim() : maskedLine;
+      const colCount = Math.max(
+        2,
+        divMatch[0]
+          .slice(1, -1)
+          .split("|")
+          .filter((c) => c.trim().length > 0).length
+      );
+      const chunks = rest.split(/\|[ \t]*\|/);
+      const out: string[] = [];
+      if (lead && !/^#{1,4}$/.test(lead)) out.push(lead);
+      let buf = "";
+      for (const chunk of chunks) {
+        const clean = chunk.replace(/^\|+/, "").replace(/\|+$/, "").trim();
+        if (!clean && !buf) continue;
+        buf = buf ? `${buf} | | ${clean}` : clean;
+        const cand = `| ${buf} |`;
+        if (cand.slice(1, -1).split("|").length >= colCount) {
+          out.push(cand);
+          buf = "";
+        }
+      }
+      if (buf) out.push(`| ${buf} |`);
+      return out
+        .join("\n")
+        .replace(/\u0000M(\d+)\u0000/g, (_m, idxStr: string) => mathTokens[Number(idxStr)] ?? "");
+    })
+    .join("\n");
+
+  return text.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 async function handleGenerateStudySetPost(
   request: Request,
   env: Env
@@ -682,7 +824,7 @@ async function handleGenerateStudySetPost(
       body.focus === "full_quiz"
         ? body.focus
         : "all";
-    const safeContent = redact(body.extractedText).slice(0, 65000);
+    const safeContent = sampleWholeDocument(body.extractedText, 75000);
     const isFullQuiz = safeFocus === "full_quiz";
     const isFullFlashcards = safeFocus === "full_flashcards";
     const isFullReviewer = safeFocus === "full_reviewer";
@@ -716,20 +858,62 @@ async function handleGenerateStudySetPost(
         : 20;
 
     const focusHint = isFullQuiz
-      ? `FULL QUIZ MODE: Create ${requestedCount} varied non-repetitive questions across the entire document (~60% mcq, ~20% true_false, ~20% short_answer) with 6 recap flashcards.`
+      ? `FULL QUIZ MODE: Create an exhaustive, non-repetitive ${requestedCount}-question comprehensive exam covering EVERY major section, concept, definition, formula, and application from the entire uploaded document (~60% "mcq", ~20% "true_false", ~20% "short_answer"). Keep flashcards compact (6 high-yield cards) and reviewerSummary cleanly organized with ## topic headings, crisp bullets, and single-line $$...$$ formulas.`
       : isFullFlashcards
-      ? `FULL FLASHCARD MODE: Create ${requestedCardCount} distinct active-recall flashcards across the entire document with 6 recap quiz questions.`
+      ? `FULL FLASHCARD DECK MODE: Create an exhaustive, non-repetitive ${requestedCardCount}-card active-recall flashcard deck covering EVERY major topic, definition, formula (with SI units), principle, and real-world application across the ENTIRE uploaded document (beginning, middle, and end). Keep reviewerSummary cleanly structured with ## topic headings, concise "- **Term:** ..." bullets, and an ## ALL FORMULAS summary.`
       : isReviewerFocus
-      ? `FULL DETAILED REVIEWER MODE: Write an exhaustive, comprehensive, exam-ready Full Detailed Reviewer ("reviewerSummary", aim 1500-3200 words) covering EVERY topic, definition, law, formula with SI units, worked examples, exam traps, and key takeaways from the document, plus ${requestedCardCount} flashcards and ${requestedCount} quiz questions.`
+      ? `FULL DETAILED REVIEWER MODE: Write an exhaustive, cleanly organized, exam-ready Full Detailed Reviewer ("reviewerSummary") covering EVERY topic, subtopic, definition, derivation/physical law, formula (with variable meanings & SI units), worked example, common misconception, and key takeaway across the ENTIRE uploaded document from start to finish (aim for 1,500 to 3,200 words, well-structured with ## and ### headings, separate-line bullets, and standalone single-line $$...$$ equations). Include ${requestedCardCount} supporting flashcards and ${requestedCount} supporting quiz questions.`
       : safeFocus === "quiz"
-      ? `Create a ${requestedCount}-question mixed quiz across the document, plus a detailed reviewer and ${requestedCardCount} flashcards.`
+      ? `Create a comprehensive ${requestedCount}-question mixed quiz covering all major sections of the document, plus a cleanly structured section-by-section reviewer and ${requestedCardCount} flashcards.`
       : safeFocus === "flashcards"
-      ? `Prioritize ${requestedCardCount} high-yield flashcards and ${requestedCount} mixed quiz questions.`
-      : `Create a detailed multi-section reviewer, ${requestedCardCount} flashcards, and ${requestedCount} mixed quiz questions.`;
+      ? `Prioritize high-yield active-recall flashcards (${requestedCardCount} cards) and ${requestedCount} mixed quiz questions, plus a cleanly structured reviewer.`
+      : `Produce a well-organized multi-section reviewer handout (using ## lessons, ### subtopics, separate-line bullets, single-line $$...$$ formulas, Where: unit bullets, tables, and ## ALL FORMULAS), ${requestedCardCount} high-yield flashcards, and ${requestedCount} mixed quiz questions covering the entire document.`;
 
-    const systemInstruction = isReviewerFocus
-      ? 'You are creating an EXHAUSTIVE FULL DETAILED REVIEWER strictly grounded in the provided Study Material. Wrap inline formulas in $...$ and standalone equations on one line in $$...$$ (NO markdown tables, NO multi-line $$...$$). Organize "reviewerSummary" (1500-3200 words, strictly <26000 chars) with: ## Core Overview & Big Picture, ## Detailed Topic-by-Topic Breakdown (with ### subheadings for every major concept), ## Complete Formula & Law Reference (with variable meanings & SI units), ## Worked Examples & Step-by-Step Applications, ## Common Mistakes & Exam Traps, and ## High-Yield Exam Checklist & Key Takeaways. Also include supporting flashcards and mixed quizQuestions ("mcq", "true_false", "short_answer"). Never invent personal data.'
-      : `You are creating comprehensive study materials strictly based on the provided Study Material (Physics 1-3 / Grade 12 standards when applicable). Wrap formulas in $...$ KaTeX syntax (no markdown tables). Generate: (1) a detailed multi-section reviewerSummary with ## headings, concepts, formulas, SI units, and takeaways; (2) ${requestedCardCount} high-yield Q&A flashcards; (3) ${requestedCount} mixed quiz questions ("mcq", "true_false", "short_answer") with explanations. Never invent personal data.`;
+    const reviewerFormatRules = `REVIEWER ORGANIZATION RULES (STRICT):
+- Structure with clear ## lesson headers (e.g., "## L1: Topic Title", "## L2: Next Topic") and ### subheadings (e.g., "### Key Concepts", "### Comparison", "### Worked Example").
+- Put EACH bullet point on its own line starting with "- **Key Term:** concise explanation" (NEVER write multi-sentence walls of prose or jam multiple bullets onto one line).
+- For EVERY equation: put "Formula:" on its own line, followed on the NEXT line by a standalone single-line $$...$$ equation, followed by "Where:" on its own line and each variable on its OWN "• $symbol$ = meaning ($\\text{SI unit}$)" line.
+- Put "NOTE:" exam traps on their own line. For comparison tables, ALWAYS put the heading on its own line (e.g., "### Comparison Table") and EACH Markdown table row on its OWN separate newline (header row, separator row "| :--- | :--- | :--- |", and each data row — NEVER put a heading and table on the same line or join rows with "| |"). Ensure exact physics formulas (e.g., parallel $R_{\\text{eq}} = (1/R_1 + 1/R_2)^{-1}$).
+- Format Worked Examples with each label on its own line: "**Given:**", "**Formula:**", "**Step-by-step Solution:**", "**Final Answer:**".
+- End with "## ALL FORMULAS", placing each formula name on one line and its standalone single-line $$...$$ equation on the very next line.
+- Never split $$ across lines, never use \\[...\\] or \\begin{aligned}, and never wrap **bold** around $...$.`;
+
+    const systemInstruction = isFullQuiz
+      ? `You are creating a comprehensive Full Quiz strictly grounded in the provided uploaded document (PDF, DOCX, PPTX, TXT, notes, or slides). Wrap mathematical or physics formulas in $...$ KaTeX syntax when formulas appear. Generate:
+1. "quizQuestions": EXACTLY ${requestedCount} varied, non-repetitive questions spanning the ENTIRE document (beginning, middle, and end), combining:
+   - "mcq" (~60%): 4 clear plausible choices and 0-based "correctIndex"
+   - "true_false" (~20%): choices ["True", "False"], "correctIndex" 0 or 1
+   - "short_answer" (~20%): choices [], "correctIndex" 0, "acceptableAnswers" with 1-3 concise accepted answers (term, formula value, or value with/without unit)
+   Include a helpful 1-2 sentence "explanation" citing the concept or formula for every question.
+2. "reviewerSummary": A clean, strictly formatted section-by-section reviewer handout.
+${reviewerFormatRules}
+3. "flashcards": 5 concise Q&A recap cards from the document.
+Never invent personal data or facts absent from the uploaded document.`
+      : isFullFlashcards
+      ? `You are creating a complete Full Flashcard Set strictly grounded in the provided uploaded document (PDF, DOCX, PPTX, TXT, image notes, or pasted text). Wrap mathematical or physics formulas in $...$ KaTeX syntax when formulas appear. Generate:
+1. "flashcards": EXACTLY ${requestedCardCount} distinct, high-yield Q&A active-recall flashcards spanning EVERY section of the ENTIRE document (beginning, middle, and end):
+   - "front": Crisp, specific question, term, equation prompt, or scenario (under 240 chars)
+   - "back": Clear, accurate answer including exact definition, formula in $...$, SI units, or key takeaway (concise, easy to recall)
+   Cover every major concept without duplicate or trivial cards.
+2. "reviewerSummary": A clean, strictly formatted section-by-section study outline.
+${reviewerFormatRules}
+3. "quizQuestions": 5 quick review questions (mcq / true_false) from the document.
+Never invent personal data or facts absent from the uploaded document.`
+      : isReviewerFocus
+      ? `You are creating an EXHAUSTIVE, EXAM-READY SUMMATIVE REVIEWER HANDOUT strictly grounded in the provided Study Material (aligned with DepEd Senior High School Grade 12 Physics 1–3 when applicable).
+Target 1,500–3,200 words (strictly under 26,000 characters) for "reviewerSummary".
+${reviewerFormatRules}
+
+Also generate:
+- "flashcards": ${requestedCardCount} high-yield Q&A flashcards reinforcing the reviewer's core concepts.
+- "quizQuestions": ${requestedCount} mixed quiz questions ("mcq", "true_false", "short_answer") with explanations.
+Never invent personal data or unsupported facts.`
+      : `You are creating comprehensive study materials strictly based on the provided Study Material (aligned with Senior High School / Grade 12 standards and Physics 1–3 when applicable). Format "reviewerSummary" (700–1,500 words) following these strict rules:
+${reviewerFormatRules}
+
+Also generate:
+- "flashcards": ${requestedCardCount} high-yield Q&A flashcards.
+- "quizQuestions": ${requestedCount} mixed quiz questions combining "mcq" (4 choices, 0-based correctIndex), "true_false" (choices ["True", "False"], correctIndex 0 or 1), and "short_answer" (choices [], correctIndex 0, acceptableAnswers array with 1-3 concise accepted answers), plus a clear 1-2 sentence explanation for each. Never invent personal data.`;
 
     const responseSchema = {
       type: "OBJECT",
@@ -737,8 +921,8 @@ async function handleGenerateStudySetPost(
         reviewerSummary: {
           type: "STRING",
           description: isReviewerFocus
-            ? "Exhaustive multi-section Full Detailed Reviewer (1500-3200 words) with ## and ### headings, $...$ and single-line $$...$$ formulas, SI units, worked examples, exam traps, and key takeaways."
-            : "Detailed multi-section study reviewer with ## headings, $...$ formulas, and SI units.",
+            ? "Exhaustive, cleanly organized Summative Reviewer Handout (1500-3200 words) using ## and ### headers, separate-line bullets, Formula: + single-line $$...$$ equations, Where: variable/unit bullets, Markdown tables, NOTE: tips, structured Worked Examples, and ## ALL FORMULAS."
+            : "Cleanly organized Summative Reviewer Handout using ## and ### headers, separate-line bullets, Formula: + single-line $$...$$ equations, Where: variable/unit bullets, Markdown tables, and ## ALL FORMULAS.",
         },
         flashcards: {
           type: "ARRAY",
@@ -923,10 +1107,12 @@ async function handleGenerateStudySetPost(
         };
       });
 
+    const normalizedSummary = normalizeReviewerMarkdown(
+      String(parsed.reviewerSummary || "Summary unavailable.")
+    );
+
     return json({
-      reviewerSummary: String(parsed.reviewerSummary || "Summary unavailable.")
-        .trim()
-        .slice(0, 28000),
+      reviewerSummary: (normalizedSummary || "Summary unavailable.").slice(0, 28000),
       flashcards,
       quizQuestions,
     });
@@ -1428,9 +1614,12 @@ Rules you MUST follow strictly:
 6. If a specific class policy or missing lab value is not provided, state clearly what assumption is used (e.g., $g = 9.8\\text{ m/s}^2$) and advise confirming with their Physics teacher.
 7. Never ask for or repeat personal information.${simpleInstruction}`;
 
-    const geminiRes = await callGeminiWithRetry(geminiApiKey, () => ({
+    const geminiRes = await callGeminiWithRetry(geminiApiKey, (model) => ({
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents: [{ role: "user", parts: [{ text: promptParts.join("\n\n") }] }],
+      ...(model === PRIMARY_TEXT_MODEL
+        ? { generationConfig: { thinkingConfig: { thinkingLevel: "MEDIUM" } } }
+        : {}),
     }));
 
     if (!geminiRes.ok) {

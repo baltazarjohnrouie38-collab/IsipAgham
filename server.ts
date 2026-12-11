@@ -97,7 +97,7 @@ function resolveAppOrigin(req: express.Request): string {
   if (host) {
     return `${proto}://${host}`.replace(/\/+$/, '');
   }
-  return 'https://ais-pre-rzjpmgxjkh3rjmnla3osxu-1004261770154.asia-southeast1.run.app';
+  return 'https://isipagham.isipagham.workers.dev';
 }
 
 function injectSeoTags(html: string, origin: string, reqPath: string): string {

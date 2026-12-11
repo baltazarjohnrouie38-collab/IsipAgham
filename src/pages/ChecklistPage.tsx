@@ -51,7 +51,7 @@ const CHECKLIST_ITEMS: ChecklistDefinition[] = [
     key: 'use_timer_sr',
     title: '4. Use the Pomodoro timer & spaced repetition',
     description:
-      'Complete or run a study timer session and review due flashcards in Leitner spaced repetition.',
+      'Complete or run a study timer session and review due flashcards in SM-2 spaced repetition.',
     actionTo: '/study?tab=timer',
     actionLabel: 'Open Timer',
   },

@@ -793,8 +793,8 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
 
       {/* Saved Materials List */}
       <div className="space-y-4">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-          <div>
+        <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-neutral-100">
               Your Study Materials ({filteredMaterials.length})
             </h2>
@@ -803,7 +803,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-end gap-3 min-w-0 w-full md:w-auto">
+          <div className="flex flex-wrap items-end gap-3 min-w-0 w-full xl:w-auto">
             <div className="w-full sm:w-72">
               <CourseDropdown
                 variant="field"
@@ -902,15 +902,15 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
               const showOcrText = Boolean(showOcrById[mat.id]);
 
               return (
-                <Card key={mat.id} className="space-y-3">
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <Card key={mat.id} className="space-y-3.5">
+                  <div className="flex items-start justify-between gap-3 min-w-0">
                     <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                       {mat.previewImageUrl && (
                         <button
                           type="button"
                           onClick={() => setExpandedId(isExpanded ? null : mat.id)}
                           aria-label={`View image for ${mat.title}`}
-                          className="h-14 w-14 rounded-xl overflow-hidden border border-stone-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+                          className="h-12 w-12 sm:h-14 sm:w-14 rounded-xl overflow-hidden border border-stone-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
                         >
                           <img
                             src={mat.previewImageUrl}
@@ -920,7 +920,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                         </button>
                       )}
                       <div className="space-y-1 min-w-0 flex-1">
-                        <h3 className="text-base font-bold text-slate-900 dark:text-neutral-100 line-clamp-2 break-words">
+                        <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-neutral-100 line-clamp-2 break-words">
                           {mat.title}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums break-words">
@@ -932,10 +932,11 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0 w-full lg:w-auto">
+                    <div className="flex items-center gap-1 shrink-0">
                       <Button
                         variant="ghost"
                         size="sm"
+                        className="px-2.5 sm:px-3"
                         icon={isExpanded ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         onClick={() => setExpandedId(isExpanded ? null : mat.id)}
                       >
@@ -946,67 +947,9 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                           : 'Preview'}
                       </Button>
                       <Button
-                        variant="primary"
-                        size="sm"
-                        loading={isGeneratingReviewer}
-                        disabled={
-                          busyElsewhere || isGenerating || isGeneratingFlashcards || isGeneratingQuiz
-                        }
-                        icon={<BookMarked className="h-4 w-4" />}
-                        onClick={() => {
-                          void handleGenerateStudySet(mat, 'full_reviewer');
-                        }}
-                      >
-                        {isGeneratingReviewer ? 'Writing Reviewer...' : 'Full Reviewer'}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={isGeneratingFlashcards}
-                        disabled={
-                          busyElsewhere || isGenerating || isGeneratingQuiz || isGeneratingReviewer
-                        }
-                        icon={<Sparkles className="h-4 w-4" />}
-                        onClick={() => {
-                          void handleGenerateStudySet(mat, 'full_flashcards');
-                        }}
-                      >
-                        {isGeneratingFlashcards ? 'Building Deck...' : 'Full Flashcards'}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        loading={isGeneratingQuiz}
-                        disabled={
-                          busyElsewhere || isGenerating || isGeneratingFlashcards || isGeneratingReviewer
-                        }
-                        icon={<ClipboardCheck className="h-4 w-4" />}
-                        onClick={() => {
-                          void handleGenerateStudySet(mat, 'full_quiz');
-                        }}
-                      >
-                        {isGeneratingQuiz ? 'Building Quiz...' : 'Full Quiz'}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        loading={isGenerating}
-                        disabled={
-                          busyElsewhere ||
-                          isGeneratingFlashcards ||
-                          isGeneratingQuiz ||
-                          isGeneratingReviewer
-                        }
-                        icon={<Layers className="h-4 w-4" />}
-                        onClick={() => {
-                          void handleGenerateStudySet(mat);
-                        }}
-                      >
-                        {isGenerating ? 'Generating...' : 'Study Set'}
-                      </Button>
-                      <Button
                         variant="ghost"
                         size="sm"
+                        className="px-2.5"
                         aria-label={`Delete ${mat.title}`}
                         icon={<Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />}
                         onClick={() => {
@@ -1017,9 +960,75 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                           });
                         }}
                       >
-                        Delete
+                        <span className="hidden sm:inline">Delete</span>
                       </Button>
                     </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-stone-200/75 dark:border-neutral-800/80">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="w-full sm:w-auto"
+                      loading={isGeneratingReviewer}
+                      disabled={
+                        busyElsewhere || isGenerating || isGeneratingFlashcards || isGeneratingQuiz
+                      }
+                      icon={<BookMarked className="h-4 w-4" />}
+                      onClick={() => {
+                        void handleGenerateStudySet(mat, 'full_reviewer');
+                      }}
+                    >
+                      {isGeneratingReviewer ? 'Writing Reviewer...' : 'Full Reviewer'}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="w-full sm:w-auto"
+                      loading={isGeneratingFlashcards}
+                      disabled={
+                        busyElsewhere || isGenerating || isGeneratingQuiz || isGeneratingReviewer
+                      }
+                      icon={<Sparkles className="h-4 w-4" />}
+                      onClick={() => {
+                        void handleGenerateStudySet(mat, 'full_flashcards');
+                      }}
+                    >
+                      {isGeneratingFlashcards ? 'Building Deck...' : 'Full Flashcards'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full sm:w-auto"
+                      loading={isGeneratingQuiz}
+                      disabled={
+                        busyElsewhere || isGenerating || isGeneratingFlashcards || isGeneratingReviewer
+                      }
+                      icon={<ClipboardCheck className="h-4 w-4" />}
+                      onClick={() => {
+                        void handleGenerateStudySet(mat, 'full_quiz');
+                      }}
+                    >
+                      {isGeneratingQuiz ? 'Building Quiz...' : 'Full Quiz'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full sm:w-auto"
+                      loading={isGenerating}
+                      disabled={
+                        busyElsewhere ||
+                        isGeneratingFlashcards ||
+                        isGeneratingQuiz ||
+                        isGeneratingReviewer
+                      }
+                      icon={<Layers className="h-4 w-4" />}
+                      onClick={() => {
+                        void handleGenerateStudySet(mat);
+                      }}
+                    >
+                      {isGenerating ? 'Generating...' : 'Study Set'}
+                    </Button>
                   </div>
 
                   {isExpanded && (

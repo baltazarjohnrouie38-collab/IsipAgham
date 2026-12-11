@@ -168,13 +168,13 @@ function applyMutationToSnapshot(snapshot, mutation) {
     if (Array.isArray(p.lessonsCompletedToAdd) && p.lessonsCompletedToAdd.length > 0) {
       const merged = new Set(Array.isArray(next.lessonsCompleted) ? next.lessonsCompleted : []);
       p.lessonsCompletedToAdd.forEach((id) => merged.add(id));
-      next.lessonsCompleted = Array.from(merged).slice(0, 60);
+      next.lessonsCompleted = Array.from(merged).slice(0, 100);
     }
   } else if (mutation.kind === 'lesson_toggle') {
     const current = Array.isArray(next.lessonsCompleted) ? [...next.lessonsCompleted] : [];
     if (p.done) {
       if (!current.includes(p.lessonId)) current.push(p.lessonId);
-      next.lessonsCompleted = current.slice(0, 60);
+      next.lessonsCompleted = current.slice(0, 100);
     } else {
       next.lessonsCompleted = current.filter((id) => id !== p.lessonId);
     }
@@ -423,7 +423,7 @@ async function syncViaFirestoreRest(uid, items) {
                 Array.isArray(nextProfile.lessonsCompleted) ? nextProfile.lessonsCompleted : []
               );
               p.lessonsCompletedToAdd.forEach((id) => mergedLessons.add(id));
-              nextProfile.lessonsCompleted = Array.from(mergedLessons).slice(0, 60);
+              nextProfile.lessonsCompleted = Array.from(mergedLessons).slice(0, 100);
               changedKeys.add('lessonsCompleted');
             }
           } else if (mut.kind === 'lesson_toggle') {
@@ -431,7 +431,7 @@ async function syncViaFirestoreRest(uid, items) {
               ? [...nextProfile.lessonsCompleted]
               : [];
             nextProfile.lessonsCompleted = p.done
-              ? Array.from(new Set([...list, p.lessonId])).slice(0, 60)
+              ? Array.from(new Set([...list, p.lessonId])).slice(0, 100)
               : list.filter((id) => id !== p.lessonId);
             changedKeys.add('lessonsCompleted');
           } else if (mut.kind === 'checklist_toggle') {
@@ -584,7 +584,7 @@ async function syncViaFirestoreRest(uid, items) {
           update: {
             name: docName,
             fields: toFirestoreFields({
-              flashcards: p.flashcards.slice(0, 30),
+              flashcards: p.flashcards.slice(0, 50),
             }),
           },
           updateMask: { fieldPaths: ['flashcards'] },

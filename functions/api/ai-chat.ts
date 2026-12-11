@@ -337,6 +337,9 @@ Rules you MUST follow strictly:
               contents: [
                 { role: "user", parts: [{ text: promptParts.join("\n\n") }] },
               ],
+              ...(attempt.model === "gemini-4-hydrogen"
+                ? { generationConfig: { thinkingConfig: { thinkingLevel: "MEDIUM" } } }
+                : {}),
             }),
           }
         );

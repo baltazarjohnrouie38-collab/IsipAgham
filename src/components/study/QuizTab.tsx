@@ -642,8 +642,8 @@ export const QuizTab: React.FC<QuizTabProps> = ({
     <div className="space-y-6">
       {/* Top Quiz Selector + New Full Quiz Toggle */}
       <Card className="space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="w-full lg:flex-1 lg:max-w-md min-w-0">
+        <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
+          <div className="w-full xl:flex-1 xl:max-w-md min-w-0">
             {activeSet ? (
               <CourseDropdown
                 variant="field"
@@ -671,7 +671,7 @@ export const QuizTab: React.FC<QuizTabProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full xl:w-auto">
             {activeSet && (
               <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400 tabular-nums">
                 {questions.length} mixed questions · {answeredCount} answered

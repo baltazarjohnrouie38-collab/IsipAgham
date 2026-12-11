@@ -246,7 +246,7 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
           className="lg:w-72"
         />
 
-        <div ref={searchBoxRef} className="relative w-full lg:w-88 shrink-0">
+        <div ref={searchBoxRef} className="relative w-full lg:flex-1 lg:max-w-sm min-w-0">
           <Search
             className="h-4 w-4 text-slate-400 dark:text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
