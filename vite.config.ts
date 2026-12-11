@@ -20,7 +20,6 @@ export default defineConfig(() => {
           'isipagham-icon-192.png',
           'isipagham-icon-512.png',
           'isipagham-maskable-512.png',
-          'dog-logo.jpg',
         ],
         manifest: {
           id: base,
@@ -58,7 +57,6 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,webp,woff,woff2,json}'],
-          globIgnores: ['assets/aistudio/**'],
           importScripts: [`${base}firebase-messaging-sw.js`],
           cleanupOutdatedCaches: true,
           clientsClaim: true,

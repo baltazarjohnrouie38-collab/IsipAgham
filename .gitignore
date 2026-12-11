@@ -15,3 +15,4 @@ coverage/
 *.ods
 *pilot*survey*
 *data*gathering*
+public/assets/aistudio/
