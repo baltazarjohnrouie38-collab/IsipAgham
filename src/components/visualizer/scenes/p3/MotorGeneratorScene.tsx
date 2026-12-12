@@ -207,9 +207,9 @@ export const MotorGeneratorScene: React.FC<SceneComponentProps> = () => {
           <div className="rounded-xl bg-[#FAF9F6] dark:bg-neutral-950 p-3 border border-stone-200 dark:border-neutral-800">
             <p className="text-slate-500 dark:text-neutral-400">
               {mode === 'motor' ? (
-                <>Peak Torque (<MathInline text="$\tau_{\max} = NIAB$" />)</>
+                <>Peak Torque (<MathInline text={'$\\tau_{\\max} = NIAB$'} />)</>
               ) : (
-                <>Peak AC EMF (<MathInline text="$\varepsilon_{\max} = NBA\omega$" />)</>
+                <>Peak AC EMF (<MathInline text={'$\\varepsilon_{\\max} = NBA\\omega$'} />)</>
               )}
             </p>
             <p className="text-base font-bold text-blue-700 dark:text-blue-400">

@@ -813,7 +813,7 @@ export const ReviewerSheet: React.FC<ReviewerSheetProps> = ({
             </span>
           </div>
           <p className="text-sm sm:text-base font-medium text-slate-700 dark:text-slate-300">
-            {title}
+            <MathInline text={title} />
           </p>
         </header>
       )}
@@ -843,7 +843,9 @@ export const ReviewerSheet: React.FC<ReviewerSheetProps> = ({
                 <span className="font-mono text-[10px] font-bold text-[#0066D6] dark:text-sky-400 tabular-nums">
                   {sec.isAllFormulas ? '∑' : String(idx + 1).padStart(2, '0')}
                 </span>
-                <span className="truncate max-w-[220px]">{sec.title}</span>
+                <span className="truncate max-w-[220px]">
+                  <MathInline text={sec.title || ''} />
+                </span>
               </button>
             ))}
           </div>

@@ -371,7 +371,7 @@ export const ProjectileScene: React.FC<SceneComponentProps> = () => {
           </div>
           <div className="rounded-xl bg-[#FAF9F6] dark:bg-neutral-950 p-3 border border-stone-200 dark:border-neutral-800">
             <p className="text-slate-500 dark:text-neutral-400">
-              Max Height (<MathInline text="$H_{\max}$" />)
+              Max Height (<MathInline text={'$H_{\\max}$'} />)
             </p>
             <p className="text-base font-bold text-slate-900 dark:text-neutral-100">
               {maxHeight.toFixed(2)} m

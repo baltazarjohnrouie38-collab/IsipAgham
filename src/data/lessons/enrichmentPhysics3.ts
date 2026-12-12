@@ -734,7 +734,7 @@ export const ENRICHMENT_PHYSICS_3: Record<string, LessonDepedEnrichment> = {
           'A square loop of side $0.20\\text{ m}$ sits in a $0.50\\text{ T}$ field tilted so the loop’s face makes $30^\\circ$ with $\\vec{B}$ (meaning normal $\\hat{n}$ makes $\\theta = 60^\\circ$ with $\\vec{B}$). Find $\\Phi_B$.',
         solutionSteps: [
           'Area: $A = (0.20)^2 = 0.040\\text{ m}^2$.',
-          'Use angle with NORMAL ($\theta = 90^\\circ - 30^\\circ = 60^\\circ$): $\\Phi_B = (0.50)(0.040)\\cos 60^\\circ = 0.010\\text{ Wb}$.',
+          'Use angle with NORMAL ($\\theta = 90^\\circ - 30^\\circ = 60^\\circ$): $\\Phi_B = (0.50)(0.040)\\cos 60^\\circ = 0.010\\text{ Wb}$.',
         ],
         finalAnswer: '$\\Phi_B = 0.010\\text{ Wb}$',
       },

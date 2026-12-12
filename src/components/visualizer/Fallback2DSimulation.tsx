@@ -357,7 +357,7 @@ export const Fallback2DSimulation: React.FC<Fallback2DSimulationProps> = ({
         ctx.fillRect(pos2 - 20, cy - 18, 44, 36);
         drawHudBadge(w, [
           `m₁=${m1}kg (v₁=${v1} m/s)  m₂=${m2}kg (v₂=${v2} m/s)`,
-          `p_total = ${(m1 * v1 + m2 * v2).toFixed(1)} kg·m/s`,
+          `p(total) = ${(m1 * v1 + m2 * v2).toFixed(1)} kg·m/s`,
         ]);
       } else if (sceneId === 'p1-circular' || sceneId === 'p2-orbit' || sceneId === 'p1-torque') {
         const cx = w * 0.48;
@@ -436,7 +436,7 @@ export const Fallback2DSimulation: React.FC<Fallback2DSimulationProps> = ({
             ? 'Continuity & Bernoulli Pressure Balance'
             : sceneId === 'p2-thermo'
             ? 'Thermodynamic Cycle: ΔU = Q - W'
-            : 'Buoyancy Force vs Weight: F_B = ρ·V_sub·g',
+            : 'Buoyancy Force vs Weight: Fb = ρ·V(sub)·g',
         ]);
       } else if (sceneId === 'p2-thermal') {
         const barX = w * 0.2;

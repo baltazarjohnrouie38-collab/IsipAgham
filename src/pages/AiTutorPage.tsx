@@ -90,6 +90,46 @@ function deriveChatTitle(questionText: string, contextLabel?: string): string {
   return contextLabel ? contextLabel.slice(0, 60) : 'Physics Study Chat';
 }
 
+function formatChatPreview(raw: string, maxLen = 140): string {
+  if (!raw) return '';
+  let clean = raw
+    .replace(/\r\n/g, ' ')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*\*|\*\*|`/g, '')
+    .replace(/\|[ \t]*:?-{2,}:?[ \t]*(?=\|)/g, ' ')
+    .replace(/\|+/g, ' ')
+    .replace(/\\(?:frac|tfrac|dfrac)\{([^{}]+)\}\{([^{}]+)\}/g, '($1)/($2)')
+    .replace(/\\text\{([^{}]+)\}/g, '$1')
+    .replace(/\\(?:vec|hat|bar)\{([^{}]+)\}/g, '$1')
+    .replace(/\\sqrt\{([^{}]+)\}/g, '√($1)')
+    .replace(/\\theta/g, 'θ')
+    .replace(/\\Delta/g, 'Δ')
+    .replace(/\\Phi/g, 'Φ')
+    .replace(/\\tau/g, 'τ')
+    .replace(/\\varepsilon/g, 'ε')
+    .replace(/\\omega/g, 'ω')
+    .replace(/\\alpha/g, 'α')
+    .replace(/\\mu/g, 'μ')
+    .replace(/\\rho/g, 'ρ')
+    .replace(/\\pi/g, 'π')
+    .replace(/\\times/g, '×')
+    .replace(/\\cdot/g, '·')
+    .replace(/\\approx/g, '≈')
+    .replace(/\\le/g, '≤')
+    .replace(/\\ge/g, '≥')
+    .replace(/\\implies/g, '⇒')
+    .replace(/\\(?:left|right|quad|;|,)/g, ' ')
+    .replace(/\^2\b/g, '²')
+    .replace(/\^3\b/g, '³')
+    .replace(/\$\$?/g, '')
+    .replace(/[{}]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
 function formatThreadTime(ms: number): string {
   const now = new Date();
   const d = new Date(ms);
@@ -231,9 +271,10 @@ export const AiTutorPage: React.FC = () => {
         course: sess.course,
         contextKey: sess.contextKey,
         contextLabel: sess.contextLabel,
-        lastMessagePreview:
-          sess.lastMessagePreview ||
-          (lastMsg ? lastMsg.content.replace(/\s+/g, ' ').slice(0, 140) : ''),
+        lastMessagePreview: formatChatPreview(
+          sess.lastMessagePreview || (lastMsg ? lastMsg.content : ''),
+          140
+        ),
         messageCount: Math.max(sess.messageCount || 0, msgs.length),
         updatedAtMs: getTimestampMs(sess.updatedAt || sess.createdAt),
       };
@@ -247,7 +288,7 @@ export const AiTutorPage: React.FC = () => {
         title: firstUserLegacy
           ? deriveChatTitle(firstUserLegacy.content)
           : 'Previous Study Chat',
-        lastMessagePreview: lastLegacy.content.replace(/\s+/g, ' ').slice(0, 140),
+        lastMessagePreview: formatChatPreview(lastLegacy.content, 140),
         messageCount: legacyMessages.length,
         updatedAtMs: getTimestampMs(lastLegacy.createdAt),
         isLegacy: true,
@@ -484,7 +525,7 @@ export const AiTutorPage: React.FC = () => {
           course: activeContext?.course,
           contextKey: selectedContextKey || undefined,
           contextLabel: activeContext?.label,
-          lastMessagePreview: trimmed,
+          lastMessagePreview: formatChatPreview(trimmed, 140),
           messageCount: 1,
         });
         targetSessionId = newSessionId;
@@ -530,7 +571,7 @@ export const AiTutorPage: React.FC = () => {
         const nextTotalMsgs =
           existingMsgsForThread.length + (skipSaveUserMessage ? 1 : 2);
         await updateAiChatSession(persistedSessionId, {
-          lastMessagePreview: answer.replace(/\s+/g, ' ').slice(0, 200),
+          lastMessagePreview: formatChatPreview(answer, 180),
           messageCount: nextTotalMsgs,
           ...(activeContext?.course ? { course: activeContext.course } : {}),
           ...(selectedContextKey ? { contextKey: selectedContextKey } : {}),

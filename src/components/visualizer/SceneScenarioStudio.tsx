@@ -375,12 +375,12 @@ export const SceneScenarioStudio: React.FC<SceneScenarioStudioProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-900 dark:text-neutral-100">
-                    {scen.title}
+                    <MathInline text={scen.title} />
                   </span>
                   <Play className="h-3.5 w-3.5 text-blue-700 dark:text-blue-400 shrink-0" aria-hidden="true" />
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-neutral-400 leading-snug">
-                  {scen.summary}
+                  <MathInline text={scen.summary} />
                 </p>
               </button>
             );

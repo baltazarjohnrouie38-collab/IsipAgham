@@ -265,10 +265,10 @@ export const InteractiveLabTab: React.FC = () => {
                   Which formula solves this concept?
                 </p>
                 <h3 className="font-display text-lg sm:text-xl font-bold text-slate-950 dark:text-white">
-                  {currentRound.target.code} {currentRound.target.title}
+                  {currentRound.target.code} <MathInline text={currentRound.target.title} />
                 </h3>
-                <p className="text-sm text-slate-700 dark:text-slate-300">
-                  {currentRound.target.objective}
+                <p className="text-sm text-slate-700 dark:text-slate-300 leading-snug">
+                  <MathInline text={currentRound.target.objective} />
                 </p>
               </div>
 

@@ -214,7 +214,7 @@ export const BuoyancyScene: React.FC<SceneComponentProps> = () => {
           </div>
           <div className="rounded-xl bg-[#FAF9F6] dark:bg-neutral-950 p-3 border border-stone-200 dark:border-neutral-800">
             <p className="text-slate-500 dark:text-neutral-400">
-              Max Buoyant (<MathInline text="$F_{B,\max}$" />)
+              Max Buoyant (<MathInline text={'$F_{B,\\max}$'} />)
             </p>
             <p className="text-base font-bold text-emerald-700 dark:text-emerald-400">
               {maxBuoyant.toFixed(0)} N

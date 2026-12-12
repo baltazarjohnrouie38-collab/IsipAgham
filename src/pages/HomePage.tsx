@@ -30,6 +30,7 @@ import { isStrugglingCard, subscribeLeaderboard } from '../lib/studyService';
 import type { LeaderboardEntry, PhysicsCourse } from '../types';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { MathInline } from '../components/ui/MathText';
 import { TrophyGraphicIcon } from '../components/ui/PhysicsIcons';
 import { UserAvatar } from '../components/ui/UserAvatar';
 import { JoinLeaderboardModal } from '../components/study/JoinLeaderboardModal';
@@ -546,13 +547,17 @@ export const HomePage: React.FC = () => {
                 <span>{(profile?.xp ?? 0).toLocaleString()} XP</span>
               </div>
               <h2 className="font-display text-lg sm:text-xl font-bold text-slate-950 dark:text-white leading-snug break-words">
-                {nextLesson
-                  ? `${nextLesson.code} ${nextLesson.title}`
-                  : 'All DepEd Physics lessons completed'}
+                {nextLesson ? (
+                  <>
+                    {nextLesson.code} <MathInline text={nextLesson.title} />
+                  </>
+                ) : (
+                  'All DepEd Physics lessons completed'
+                )}
               </h2>
               {nextLesson && (
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 line-clamp-2">
-                  {nextLesson.objective}
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 line-clamp-2 leading-snug">
+                  <MathInline text={nextLesson.objective} />
                 </p>
               )}
             </div>
@@ -774,7 +779,7 @@ export const HomePage: React.FC = () => {
                       </span>
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-slate-900 dark:text-white truncate group-hover:text-[#007AFF] dark:group-hover:text-sky-300">
-                          {lessonItem.title}
+                          <MathInline text={lessonItem.title} />
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                           {lessonItem.course} · {done ? 'Completed' : 'DepEd lesson & quiz'}

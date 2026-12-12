@@ -325,7 +325,7 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
                               {entry.lesson.code}
                             </span>
                             <span className="text-xs sm:text-sm font-semibold text-slate-950 dark:text-white truncate">
-                              {entry.lesson.title}
+                              <MathInline text={entry.lesson.title} />
                             </span>
                           </div>
                           <div className="text-xs text-slate-700 dark:text-slate-200 truncate">
@@ -644,7 +644,7 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
                             {entry.lesson.code}
                           </span>
                           <h3 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white">
-                            {entry.lesson.title}
+                            <MathInline text={entry.lesson.title} />
                           </h3>
                         </div>
                         <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">

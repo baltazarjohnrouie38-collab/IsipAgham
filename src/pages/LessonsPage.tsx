@@ -355,7 +355,7 @@ export const LessonsPage: React.FC = () => {
                                   {lesson.code}
                                 </span>
                                 <span className="text-xs sm:text-sm font-semibold text-slate-950 dark:text-white truncate">
-                                  {lesson.title}
+                                  <MathInline text={lesson.title} />
                                 </span>
                                 {isDone && (
                                   <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
@@ -364,7 +364,7 @@ export const LessonsPage: React.FC = () => {
                                 )}
                               </div>
                               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                {lesson.course} · {lesson.objective}
+                                {lesson.course} · <MathInline text={lesson.objective} />
                               </p>
                             </div>
                             <ArrowRight
@@ -490,7 +490,7 @@ export const LessonsPage: React.FC = () => {
                                     : 'text-slate-950 dark:text-neutral-100'
                                 }`}
                               >
-                                {lesson.title}
+                                <MathInline text={lesson.title} />
                               </span>
                               {lesson.depedAlignment?.competencyCode && (
                                 <span className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
@@ -504,9 +504,13 @@ export const LessonsPage: React.FC = () => {
                               )}
                             </div>
 
-                            <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400 mt-0.5 line-clamp-1">
-                              {lesson.depedAlignment?.learningCompetency ||
-                                lesson.objective}
+                            <p className="text-xs sm:text-sm text-slate-600 dark:text-neutral-400 mt-0.5 line-clamp-2 leading-snug">
+                              <MathInline
+                                text={
+                                  lesson.depedAlignment?.learningCompetency ||
+                                  lesson.objective
+                                }
+                              />
                             </p>
 
                             <div className="text-xs text-blue-800 dark:text-blue-300 mt-1 max-w-full overflow-x-auto no-scrollbar">

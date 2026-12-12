@@ -490,7 +490,7 @@ export const ENRICHMENT_PHYSICS_1: Record<string, LessonDepedEnrichment> = {
         unit: '$\\text{m}$',
         formulaLink: '$R = \\frac{v_0^2\\sin(2\\theta)}{g}$ (level ground)',
         definition:
-          'Horizontal distance covered before returning to launch height; maximized at $\\theta = 45^\\circ$ and equal for complementary angles ($\theta$ and $90^\\circ - \\theta$).',
+          'Horizontal distance covered before returning to launch height; maximized at $\\theta = 45^\\circ$ and equal for complementary angles ($\\theta$ and $90^\\circ - \\theta$).',
       },
       {
         term: 'Maximum Projectile Height',

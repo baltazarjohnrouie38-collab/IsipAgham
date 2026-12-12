@@ -266,7 +266,7 @@ export const LessonDetailPage: React.FC = () => {
         </div>
 
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-neutral-100">
-          {lesson.code} {lesson.title}
+          {lesson.code} <MathInline text={lesson.title} />
         </h1>
 
         <div className="rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 p-4 space-y-2.5">
@@ -274,7 +274,7 @@ export const LessonDetailPage: React.FC = () => {
             Learning Objective
           </p>
           <p className="text-base text-slate-800 dark:text-neutral-200 leading-relaxed">
-            {lesson.objective}
+            <MathInline text={lesson.objective} />
           </p>
           <div className="pt-1 text-base text-blue-900 dark:text-blue-200 font-medium overflow-x-auto no-scrollbar max-w-full">
             <span className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 mr-2">
@@ -326,7 +326,7 @@ export const LessonDetailPage: React.FC = () => {
                     Content Standard ({lesson.depedAlignment.courseTitle})
                   </p>
                   <p className="text-slate-700 dark:text-neutral-300 leading-relaxed">
-                    {lesson.depedAlignment.contentStandard}
+                    <MathInline text={lesson.depedAlignment.contentStandard} />
                   </p>
                 </div>
                 <div className="space-y-1">
@@ -334,7 +334,7 @@ export const LessonDetailPage: React.FC = () => {
                     Performance Standard
                   </p>
                   <p className="text-slate-700 dark:text-neutral-300 leading-relaxed">
-                    {lesson.depedAlignment.performanceStandard}
+                    <MathInline text={lesson.depedAlignment.performanceStandard} />
                   </p>
                 </div>
               </div>
@@ -620,7 +620,7 @@ export const LessonDetailPage: React.FC = () => {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-neutral-100">
-                      {ex.title || `Worked Example ${idx + 1}`}
+                      <MathInline text={ex.title || `Worked Example ${idx + 1}`} />
                     </h3>
                     {ex.difficulty && (
                       <span className="text-xs font-semibold text-blue-700 dark:text-sky-300">
@@ -861,7 +861,7 @@ export const LessonDetailPage: React.FC = () => {
                   Previous Lesson
                 </p>
                 <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100 truncate">
-                  {previousLesson.code} · {previousLesson.title}
+                  {previousLesson.code} · <MathInline text={previousLesson.title} />
                 </p>
               </div>
             </Link>
@@ -900,7 +900,7 @@ export const LessonDetailPage: React.FC = () => {
                   Next Lesson
                 </p>
                 <p className="text-sm font-semibold truncate">
-                  {nextLesson.code} · {nextLesson.title}
+                  {nextLesson.code} · <MathInline text={nextLesson.title} />
                 </p>
               </div>
               <ArrowRight
