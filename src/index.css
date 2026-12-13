@@ -705,7 +705,7 @@ textarea,
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: none;
   }
 }
 
@@ -716,7 +716,7 @@ textarea,
   }
   to {
     opacity: 1;
-    transform: scale(1) translate3d(0, 0, 0);
+    transform: none;
   }
 }
 
@@ -959,7 +959,7 @@ html.dark .ios-touch-ripple {
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 

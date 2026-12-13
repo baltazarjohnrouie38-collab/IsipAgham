@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -51,7 +52,16 @@ export const LessonsPage: React.FC = () => {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeMatchIdx, setActiveMatchIdx] = useState(0);
+  const [searchMenuCoords, setSearchMenuCoords] = useState<{
+    left: number;
+    width: number;
+    top?: number;
+    bottom?: number;
+    maxHeight: number;
+    placement: 'bottom' | 'top';
+  } | null>(null);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
+  const searchMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const cParam = searchParams.get('course') as PhysicsCourse | null;
@@ -147,19 +157,69 @@ export const LessonsPage: React.FC = () => {
     setActiveMatchIdx(0);
   }, [normalizedQuery, courseFilter]);
 
+  const updateSearchMenuPosition = useCallback(() => {
+    const trigger = searchBoxRef.current;
+    if (!trigger || typeof window === 'undefined') return;
+    const rect = trigger.getBoundingClientRect();
+    const margin = 10;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = Math.min(Math.max(rect.width, 240), vw - margin * 2);
+    const left = Math.max(margin, Math.min(rect.left, vw - width - margin));
+    const spaceBelow = vh - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const preferTop = spaceBelow < 180 && spaceAbove > spaceBelow;
+
+    if (preferTop) {
+      setSearchMenuCoords({
+        left,
+        width,
+        bottom: vh - rect.top + 6,
+        maxHeight: Math.max(140, Math.min(340, spaceAbove - 6)),
+        placement: 'top',
+      });
+    } else {
+      setSearchMenuCoords({
+        left,
+        width,
+        top: rect.bottom + 6,
+        maxHeight: Math.max(140, Math.min(340, spaceBelow - 6)),
+        placement: 'bottom',
+      });
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!searchOpen || !normalizedQuery) return;
+    updateSearchMenuPosition();
+  }, [searchOpen, normalizedQuery, searchMatches.length, updateSearchMenuPosition]);
+
   useEffect(() => {
     if (!searchOpen) return;
     const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
       if (
-        searchBoxRef.current &&
-        !searchBoxRef.current.contains(e.target as Node)
+        !searchBoxRef.current?.contains(target) &&
+        !searchMenuRef.current?.contains(target)
       ) {
         setSearchOpen(false);
       }
     };
+    const handleReposition = (e: Event) => {
+      if (e.type === 'scroll' && searchMenuRef.current?.contains(e.target as Node)) {
+        return;
+      }
+      updateSearchMenuPosition();
+    };
     document.addEventListener('pointerdown', handlePointerDown);
-    return () => document.removeEventListener('pointerdown', handlePointerDown);
-  }, [searchOpen]);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, { capture: true });
+    };
+  }, [searchOpen, updateSearchMenuPosition]);
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!searchMatches.length) return;
@@ -307,78 +367,96 @@ export const LessonsPage: React.FC = () => {
               </button>
             )}
 
-            {searchOpen && normalizedQuery && (
-              <div
-                role="listbox"
-                aria-label="Matching lessons"
-                className="animate-pop origin-top absolute left-0 right-0 mt-1.5 rounded-[22px] liquid-glass-strong p-1.5 z-40 shadow-2xl max-h-80 overflow-y-auto"
-              >
-                {searchMatches.length === 0 ? (
-                  <div className="px-3.5 py-4 text-center space-y-1">
-                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      No lessons match &ldquo;{query.trim()}&rdquo;
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      <span>Quick Jump ({searchMatches.length})</span>
-                      <span className="hidden sm:inline-flex items-center gap-1">
-                        <CornerDownLeft className="h-3 w-3" aria-hidden="true" />{' '}
-                        Enter to open
-                      </span>
+            {searchOpen &&
+              normalizedQuery &&
+              searchMenuCoords &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <div
+                  ref={searchMenuRef}
+                  role="listbox"
+                  aria-label="Matching lessons"
+                  style={{
+                    position: 'fixed',
+                    left: `${searchMenuCoords.left}px`,
+                    width: `${searchMenuCoords.width}px`,
+                    top: searchMenuCoords.top !== undefined ? `${searchMenuCoords.top}px` : undefined,
+                    bottom:
+                      searchMenuCoords.bottom !== undefined ? `${searchMenuCoords.bottom}px` : undefined,
+                    maxHeight: `${searchMenuCoords.maxHeight}px`,
+                    zIndex: 1200,
+                  }}
+                  className={`animate-pop ${
+                    searchMenuCoords.placement === 'top' ? 'origin-bottom' : 'origin-top'
+                  } rounded-[22px] bg-white/[0.98] dark:bg-neutral-900/[0.98] backdrop-blur-xl border border-stone-200/90 dark:border-neutral-700/80 p-1.5 shadow-2xl overflow-y-auto overscroll-contain`}
+                >
+                  {searchMatches.length === 0 ? (
+                    <div className="px-3.5 py-4 text-center space-y-1">
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        No lessons match &ldquo;{query.trim()}&rdquo;
+                      </p>
                     </div>
-                    <div className="space-y-0.5">
-                      {searchMatches.map((lesson, idx) => {
-                        const isActive = idx === activeMatchIdx;
-                        const isDone = completedSet.has(lesson.id);
-                        return (
-                          <button
-                            key={lesson.id}
-                            type="button"
-                            role="option"
-                            aria-selected={isActive}
-                            onMouseEnter={() => setActiveMatchIdx(idx)}
-                            onClick={() => {
-                              setSearchOpen(false);
-                              navigate(`/lessons/${lesson.id}`);
-                            }}
-                            className={`w-full text-left px-3 py-2.5 rounded-[14px] transition-colors cursor-pointer flex items-start justify-between gap-2.5 ${
-                              isActive
-                                ? 'bg-[#007AFF]/12 dark:bg-sky-400/18'
-                                : 'hover:bg-white/70 dark:hover:bg-white/10'
-                            }`}
-                          >
-                            <div className="min-w-0 flex-1 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs font-bold text-[#007AFF] dark:text-sky-300 tabular-nums">
-                                  {lesson.code}
-                                </span>
-                                <span className="text-xs sm:text-sm font-semibold text-slate-950 dark:text-white truncate">
-                                  <MathInline text={lesson.title} />
-                                </span>
-                                {isDone && (
-                                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                                    · Done
+                  ) : (
+                    <>
+                      <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        <span>Quick Jump ({searchMatches.length})</span>
+                        <span className="hidden sm:inline-flex items-center gap-1">
+                          <CornerDownLeft className="h-3 w-3" aria-hidden="true" />{' '}
+                          Enter to open
+                        </span>
+                      </div>
+                      <div className="space-y-0.5">
+                        {searchMatches.map((lesson, idx) => {
+                          const isActive = idx === activeMatchIdx;
+                          const isDone = completedSet.has(lesson.id);
+                          return (
+                            <button
+                              key={lesson.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isActive}
+                              onMouseEnter={() => setActiveMatchIdx(idx)}
+                              onClick={() => {
+                                setSearchOpen(false);
+                                navigate(`/lessons/${lesson.id}`);
+                              }}
+                              className={`w-full text-left px-3 py-2.5 rounded-[14px] transition-colors cursor-pointer flex items-start justify-between gap-2.5 ${
+                                isActive
+                                  ? 'bg-[#007AFF]/12 dark:bg-sky-400/18'
+                                  : 'hover:bg-white/70 dark:hover:bg-white/10'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-xs font-bold text-[#007AFF] dark:text-sky-300 tabular-nums">
+                                    {lesson.code}
                                   </span>
-                                )}
+                                  <span className="text-xs sm:text-sm font-semibold text-slate-950 dark:text-white truncate">
+                                    <MathInline text={lesson.title} />
+                                  </span>
+                                  {isDone && (
+                                    <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                      · Done
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                  {lesson.course} · <MathInline text={lesson.objective} />
+                                </p>
                               </div>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                {lesson.course} · <MathInline text={lesson.objective} />
-                              </p>
-                            </div>
-                            <ArrowRight
-                              className="h-4 w-4 text-[#007AFF] dark:text-sky-400 shrink-0 mt-1"
-                              aria-hidden="true"
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
+                              <ArrowRight
+                                className="h-4 w-4 text-[#007AFF] dark:text-sky-400 shrink-0 mt-1"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>,
+                document.body
+              )}
           </div>
 
           <OfflineBanner variant="card" />

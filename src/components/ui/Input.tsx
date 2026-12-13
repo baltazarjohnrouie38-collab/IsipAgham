@@ -446,10 +446,11 @@ export const Select: React.FC<SelectProps> = ({
                 left: menuStyle.left,
                 width: menuStyle.width,
                 maxHeight: menuStyle.maxHeight,
+                zIndex: 1200,
               }}
               className={`animate-pop ${
                 menuStyle.openUpward ? 'origin-bottom' : 'origin-top'
-              } rounded-[22px] liquid-glass-strong p-1.5 z-[115] shadow-2xl overflow-y-auto overscroll-contain`}
+              } rounded-[22px] bg-white/[0.98] dark:bg-neutral-900/[0.98] backdrop-blur-xl border border-stone-200/90 dark:border-neutral-700/80 p-1.5 shadow-2xl overflow-y-auto overscroll-contain`}
             >
               {options.map((opt, idx) => {
                 const isSelected = opt.value === currentValue;

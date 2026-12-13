@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -174,8 +175,18 @@ export const HomePage: React.FC = () => {
   const [libraryTab, setLibraryTab] = useState<'sets' | 'lessons'>(
     studySets.length > 0 ? 'sets' : 'lessons'
   );
+  const [sourceMenuCoords, setSourceMenuCoords] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+    width: number;
+    maxHeight: number;
+    placement: 'bottom' | 'top';
+  } | null>(null);
   const libraryInitRef = useRef(false);
   const sourceMenuRef = useRef<HTMLDivElement | null>(null);
+  const sourceTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const sourceDropdownRef = useRef<HTMLDivElement | null>(null);
   const promptInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -193,23 +204,79 @@ export const HomePage: React.FC = () => {
     return subscribeLeaderboard(setLeaderboard);
   }, [user]);
 
+  const updateSourceMenuPosition = useCallback(() => {
+    const trigger = sourceTriggerRef.current;
+    if (!trigger || typeof window === 'undefined') return;
+
+    const rect = trigger.getBoundingClientRect();
+    const margin = 10;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = Math.min(252, Math.max(200, vw - margin * 2));
+    const left = Math.max(margin, Math.min(rect.left, vw - width - margin));
+
+    const spaceBelow = vh - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const preferTop = spaceBelow < 260 && spaceAbove > spaceBelow;
+
+    if (preferTop) {
+      setSourceMenuCoords({
+        left,
+        width,
+        bottom: vh - rect.top + 8,
+        maxHeight: Math.max(180, Math.min(440, spaceAbove - 8)),
+        placement: 'top',
+      });
+    } else {
+      setSourceMenuCoords({
+        left,
+        width,
+        top: rect.bottom + 8,
+        maxHeight: Math.max(180, Math.min(440, spaceBelow - 8)),
+        placement: 'bottom',
+      });
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!sourceMenuOpen) return;
+    updateSourceMenuPosition();
+  }, [sourceMenuOpen, updateSourceMenuPosition]);
+
   useEffect(() => {
     if (!sourceMenuOpen) return;
     const handlePointerDown = (e: PointerEvent) => {
-      if (sourceMenuRef.current && !sourceMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        !sourceMenuRef.current?.contains(target) &&
+        !sourceDropdownRef.current?.contains(target)
+      ) {
         setSourceMenuOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSourceMenuOpen(false);
+      if (e.key === 'Escape') {
+        setSourceMenuOpen(false);
+        sourceTriggerRef.current?.focus();
+      }
+    };
+    const handleReposition = (e: Event) => {
+      if (e.type === 'scroll' && sourceDropdownRef.current?.contains(e.target as Node)) {
+        return;
+      }
+      updateSourceMenuPosition();
     };
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, { capture: true, passive: true });
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, { capture: true });
     };
-  }, [sourceMenuOpen]);
+  }, [sourceMenuOpen, updateSourceMenuPosition]);
 
   const latestUnread = useMemo(
     () => notifications.find((n) => n.unread) || null,
@@ -231,7 +298,6 @@ export const HomePage: React.FC = () => {
 
   // SM-2 Radar summary across all decks
   const sm2Radar = useMemo(() => {
-    const now = Date.now();
     const endOfToday = new Date();
     endOfToday.setHours(23, 59, 59, 999);
     const endTodayMs = endOfToday.getTime();
@@ -335,6 +401,7 @@ export const HomePage: React.FC = () => {
         >
           <div ref={sourceMenuRef} className="relative shrink-0">
             <button
+              ref={sourceTriggerRef}
               type="button"
               onClick={() => setSourceMenuOpen((o) => !o)}
               aria-expanded={sourceMenuOpen}
@@ -353,96 +420,113 @@ export const HomePage: React.FC = () => {
               />
             </button>
 
-            {sourceMenuOpen && (
-              <div
-                role="menu"
-                aria-label="Study sources and tools"
-                className="animate-pop origin-top-left absolute left-0 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-[22px] liquid-glass-strong bg-white/95 dark:bg-neutral-900/95 border border-stone-200/90 dark:border-neutral-700/80 shadow-2xl overflow-hidden text-left z-50"
-              >
-                <div className="px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
-                  Import Notes &amp; Docs
-                </div>
-                <div className="divide-y divide-stone-200/70 dark:divide-neutral-800">
-                  {[
-                    {
-                      label: 'PDF Document',
-                      icon: <FileText className="h-4 w-4 text-rose-500" aria-hidden="true" />,
-                      onClick: () => navigate('/study?tab=materials&source=pdf'),
-                    },
-                    {
-                      label: 'PowerPoint Slides',
-                      icon: <Presentation className="h-4 w-4 text-orange-500" aria-hidden="true" />,
-                      onClick: () => navigate('/study?tab=materials&source=pptx'),
-                    },
-                    {
-                      label: 'Word Document',
-                      icon: <FileSpreadsheet className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />,
-                      onClick: () => navigate('/study?tab=materials&source=docx'),
-                    },
-                    {
-                      label: 'Photo of Notes',
-                      icon: <ImageIcon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />,
-                      onClick: () => navigate('/study?tab=materials&source=image'),
-                    },
-                    {
-                      label: 'Paste Notes',
-                      icon: <NotebookPen className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />,
-                      onClick: () => navigate('/study?tab=materials&mode=text'),
-                    },
-                  ].map((item) => (
-                    <button
-                      key={item.label}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setSourceMenuOpen(false);
-                        item.onClick();
-                      }}
-                      className="w-full min-h-[42px] px-4 py-2 flex items-center justify-between gap-3 text-sm font-medium text-slate-900 dark:text-slate-100 hover:bg-blue-50/75 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
-                    >
-                      <span>{item.label}</span>
-                      {item.icon}
-                    </button>
-                  ))}
-                </div>
-                <div className="px-3.5 py-2 border-t border-stone-200/70 dark:border-neutral-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
-                  Physics Observatory
-                </div>
-                <div className="divide-y divide-stone-200/70 dark:divide-neutral-800">
-                  {[
-                    {
-                      label: 'DepEd Curriculum',
-                      icon: <BookOpen className="h-4 w-4 text-blue-700 dark:text-sky-300" aria-hidden="true" />,
-                      onClick: () => navigate('/lessons'),
-                    },
-                    {
-                      label: 'SM-2 Review Schedule',
-                      icon: <CalendarClock className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />,
-                      onClick: () => navigate('/study?tab=schedule'),
-                    },
-                    {
-                      label: 'Scientific Calculator',
-                      icon: <Calculator className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />,
-                      onClick: () => openCalculator(),
-                    },
-                  ].map((item) => (
-                    <button
-                      key={item.label}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setSourceMenuOpen(false);
-                        item.onClick();
-                      }}
-                      className="w-full min-h-[42px] px-4 py-2 flex items-center justify-between gap-3 text-sm font-medium text-slate-900 dark:text-slate-100 hover:bg-blue-50/75 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
-                    >
-                      <span>{item.label}</span>
-                      {item.icon}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            {sourceMenuOpen &&
+              sourceMenuCoords &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <div
+                  ref={sourceDropdownRef}
+                  role="menu"
+                  aria-label="Study sources and tools"
+                  style={{
+                    position: 'fixed',
+                    left: `${sourceMenuCoords.left}px`,
+                    width: `${sourceMenuCoords.width}px`,
+                    top: sourceMenuCoords.top !== undefined ? `${sourceMenuCoords.top}px` : undefined,
+                    bottom:
+                      sourceMenuCoords.bottom !== undefined ? `${sourceMenuCoords.bottom}px` : undefined,
+                    maxHeight: `${sourceMenuCoords.maxHeight}px`,
+                    zIndex: 1200,
+                  }}
+                  className={`animate-pop ${
+                    sourceMenuCoords.placement === 'top' ? 'origin-bottom-left' : 'origin-top-left'
+                  } rounded-[22px] bg-white/[0.98] dark:bg-neutral-900/[0.98] backdrop-blur-xl border border-stone-200/90 dark:border-neutral-700/80 shadow-2xl overflow-y-auto overscroll-contain text-left`}
+                >
+                  <div className="px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
+                    Import Notes &amp; Docs
+                  </div>
+                  <div className="divide-y divide-stone-200/70 dark:divide-neutral-800">
+                    {[
+                      {
+                        label: 'PDF Document',
+                        icon: <FileText className="h-4 w-4 text-rose-500" aria-hidden="true" />,
+                        onClick: () => navigate('/study?tab=materials&source=pdf'),
+                      },
+                      {
+                        label: 'PowerPoint Slides',
+                        icon: <Presentation className="h-4 w-4 text-orange-500" aria-hidden="true" />,
+                        onClick: () => navigate('/study?tab=materials&source=pptx'),
+                      },
+                      {
+                        label: 'Word Document',
+                        icon: <FileSpreadsheet className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />,
+                        onClick: () => navigate('/study?tab=materials&source=docx'),
+                      },
+                      {
+                        label: 'Photo of Notes',
+                        icon: <ImageIcon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />,
+                        onClick: () => navigate('/study?tab=materials&source=image'),
+                      },
+                      {
+                        label: 'Paste Notes',
+                        icon: <NotebookPen className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />,
+                        onClick: () => navigate('/study?tab=materials&mode=text'),
+                      },
+                    ].map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSourceMenuOpen(false);
+                          item.onClick();
+                        }}
+                        className="w-full min-h-[42px] px-4 py-2 flex items-center justify-between gap-3 text-sm font-medium text-slate-900 dark:text-slate-100 hover:bg-blue-50/75 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                      >
+                        <span>{item.label}</span>
+                        {item.icon}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="px-3.5 py-2 border-t border-stone-200/70 dark:border-neutral-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
+                    Physics Observatory
+                  </div>
+                  <div className="divide-y divide-stone-200/70 dark:divide-neutral-800">
+                    {[
+                      {
+                        label: 'DepEd Curriculum',
+                        icon: <BookOpen className="h-4 w-4 text-blue-700 dark:text-sky-300" aria-hidden="true" />,
+                        onClick: () => navigate('/lessons'),
+                      },
+                      {
+                        label: 'SM-2 Review Schedule',
+                        icon: <CalendarClock className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />,
+                        onClick: () => navigate('/study?tab=schedule'),
+                      },
+                      {
+                        label: 'Scientific Calculator',
+                        icon: <Calculator className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />,
+                        onClick: () => openCalculator(),
+                      },
+                    ].map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSourceMenuOpen(false);
+                          item.onClick();
+                        }}
+                        className="w-full min-h-[42px] px-4 py-2 flex items-center justify-between gap-3 text-sm font-medium text-slate-900 dark:text-slate-100 hover:bg-blue-50/75 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                      >
+                        <span>{item.label}</span>
+                        {item.icon}
+                      </button>
+                    ))}
+                  </div>
+                </div>,
+                document.body
+              )}
           </div>
 
           <div className="relative flex-1 min-w-0">
@@ -517,7 +601,7 @@ export const HomePage: React.FC = () => {
               <span className="text-[#007AFF] dark:text-sky-300 mr-1.5 tabular-nums">
                 {unreadCount} new ·
               </span>
-              {latestUnread.title}
+              <MathInline text={latestUnread.title} />
             </p>
           </div>
           <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />

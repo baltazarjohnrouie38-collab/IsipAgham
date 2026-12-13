@@ -5,12 +5,37 @@ import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
+    const hadControllerAtBoot = Boolean(navigator.serviceWorker.controller);
+    const reloadFlagKey = 'isipagham_sw_reloaded';
+    let refreshing = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadControllerAtBoot || refreshing) return;
+      try {
+        if (window.sessionStorage.getItem(reloadFlagKey)) return;
+        window.sessionStorage.setItem(reloadFlagKey, '1');
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
+      refreshing = true;
+      window.location.reload();
+    });
+
     registerSW({
       immediate: true,
       onRegisteredSW(_swUrl, registration) {
-        if (registration && typeof registration.update === 'function') {
+        if (!registration || typeof registration.update !== 'function') return;
+        const checkForUpdate = () => {
           void registration.update().catch(() => undefined);
-        }
+        };
+        checkForUpdate();
+        window.addEventListener('focus', checkForUpdate);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            checkForUpdate();
+          }
+        });
+        window.setInterval(checkForUpdate, 5 * 60 * 1000);
       },
       onRegisterError() {
         // Ignore transient/offline service worker registration errors

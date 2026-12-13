@@ -353,9 +353,11 @@ function normalizeReviewerMarkdown(raw: string): string {
         t
           .slice(1, -1)
           .split('|')
-          .every((c) => /^:?-{2,}:?$/.test(c.trim()));
+          .every((c) => /^:?-{1,}:?$/.test(c.trim()));
       if (isPureDiv) return line;
-      const divMatch = t.match(/\|(?:\s*:?-{2,}:?\s*\|){2,}/);
+      const divMatch =
+        t.match(/\|(?:\s*:?-{1,}:?\s*\|){2,}/) ||
+        t.match(/\|[ \t]*:?-{1,}:?[ \t]*\|[ \t]*:?-{1,}:?[ \t]*\|/);
       if (!divMatch) return line;
 
       const mathTokens: string[] = [];
@@ -375,23 +377,65 @@ function normalizeReviewerMarkdown(raw: string): string {
           .filter((c) => c.trim().length > 0).length
       );
       const chunks = rest.split(/\|[ \t]*\|/);
+      const firstCells = chunks[0]
+        ? chunks[0]
+            .replace(/^\|+/, '')
+            .replace(/\|+$/, '')
+            .split('|')
+            .map((c) => c.trim())
+        : [];
       const out: string[] = [];
-      if (lead && !/^#{1,4}$/.test(lead)) out.push(lead);
-      let buf = '';
+      if (lead && !/^#{1,4}$/.test(lead)) {
+        out.push(
+          lead.length <= 60 && !/[.:!?]$/.test(lead) && !lead.startsWith('#')
+            ? `### ${lead}`
+            : lead
+        );
+      } else if (
+        firstCells.length === colCount + 1 &&
+        !firstCells.slice(1).every((c) => /^:?-{1,}:?$/.test(c))
+      ) {
+        const prefixHashes = /^#{1,4}$/.test(lead) ? `${lead} ` : '### ';
+        out.push(`${prefixHashes}${firstCells[0]}`);
+        chunks[0] = `| ${firstCells.slice(1).join(' | ')} |`;
+      }
+
+      const cellQueue: string[] = [];
       for (const chunk of chunks) {
         const clean = chunk.replace(/^\|+/, '').replace(/\|+$/, '').trim();
-        if (!clean && !buf) continue;
-        buf = buf ? `${buf} | | ${clean}` : clean;
-        const cand = `| ${buf} |`;
-        if (cand.slice(1, -1).split('|').length >= colCount) {
-          out.push(cand);
-          buf = '';
+        if (!clean) continue;
+        const cells = clean.split('|').map((c) => c.trim());
+        cellQueue.push(...cells);
+        while (cellQueue.length >= colCount) {
+          out.push(`| ${cellQueue.splice(0, colCount).join(' | ')} |`);
         }
       }
-      if (buf) out.push(`| ${buf} |`);
+      if (cellQueue.length > 0) {
+        out.push(`| ${cellQueue.join(' | ')} |`);
+      }
       return out
         .join('\n')
         .replace(/\u0000M(\d+)\u0000/g, (_m, idxStr: string) => mathTokens[Number(idxStr)] ?? '');
+    })
+    .join('\n');
+
+  // Fix legacy/hallucinated standalone parallel resistance cell "$1/R_1 + 1/R_2$" without reciprocal/equals
+  text = text
+    .split('\n')
+    .map((line) => {
+      if (
+        line.trim().startsWith('|') &&
+        /(?:resistance|R_\{?eq\}?|R_p)/i.test(line) &&
+        /R_1\s*\+\s*R_2/.test(line)
+      ) {
+        return line
+          .replace(/\$1\/R_1\s*\+\s*1\/R_2\$/g, '$(1/R_1 + 1/R_2)^{-1}$')
+          .replace(
+            /\$\\frac\{1\}\{R_1\}\s*\+\s*\\frac\{1\}\{R_2\}\$/g,
+            '$\\left(\\frac{1}{R_1} + \\frac{1}{R_2}\\right)^{-1}$'
+          );
+      }
+      return line;
     })
     .join('\n');
 

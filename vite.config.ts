@@ -101,61 +101,6 @@ export default defineConfig(() => {
                 },
               },
             },
-            {
-              urlPattern: ({ url }) =>
-                url.origin === self.location.origin &&
-                (url.pathname.startsWith('/lessons') ||
-                  url.pathname.startsWith('/src/data/lessons/')),
-              handler: 'StaleWhileRevalidate',
-              options: {
-                cacheName: 'physics-lessons-cache',
-                expiration: {
-                  maxEntries: 80,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: ({ request, url }) =>
-                url.origin === self.location.origin &&
-                !url.pathname.startsWith('/api/') &&
-                !url.pathname.startsWith('/node_modules/') &&
-                !url.pathname.startsWith('/@') &&
-                !url.pathname.startsWith('/src/') &&
-                ['script', 'style', 'font', 'image'].includes(request.destination),
-              handler: 'StaleWhileRevalidate',
-              options: {
-                cacheName: 'app-assets-cache',
-                expiration: {
-                  maxEntries: 250,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: ({ request, url }) =>
-                url.origin === self.location.origin &&
-                request.mode === 'navigate' &&
-                !url.pathname.startsWith('/api/'),
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'pages-cache',
-                networkTimeoutSeconds: 3,
-                expiration: {
-                  maxEntries: 50,
-                  maxAgeSeconds: 60 * 60 * 24 * 14,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
           ],
         },
         devOptions: {

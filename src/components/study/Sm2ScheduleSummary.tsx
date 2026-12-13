@@ -108,9 +108,7 @@ export const Sm2ScheduleSummary: React.FC<Sm2ScheduleSummaryProps> = ({
   onOpenCard,
   onGoToMaterials,
 }) => {
-  const [scope, setScope] = useState<'all' | 'active'>(
-    activeSetId && studySets.some((s) => s.id === activeSetId) ? 'all' : 'all'
-  );
+  const [scope, setScope] = useState<'all' | 'active'>('all');
   const [selectedBucket, setSelectedBucket] = useState<IntervalBucketKey>('all');
   const [selectedDayOffset, setSelectedDayOffset] = useState<number | null>(null);
 

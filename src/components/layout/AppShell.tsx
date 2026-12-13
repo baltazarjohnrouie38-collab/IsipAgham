@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -94,8 +95,16 @@ export const AppShell: React.FC = () => {
   const [deckQuery, setDeckQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [formulasOpen, setFormulasOpen] = useState(false);
+  const [accountMenuCoords, setAccountMenuCoords] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
 
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
+  const accountTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const accountDropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -120,26 +129,63 @@ export const AppShell: React.FC = () => {
     );
   }, [bellOpen, selectedNotifId, setBellOpen, navigate]);
 
+  const updateAccountMenuPosition = useCallback(() => {
+    const trigger = accountTriggerRef.current;
+    if (!trigger || typeof window === 'undefined') return;
+    const rect = trigger.getBoundingClientRect();
+    const margin = 10;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = Math.min(256, vw - margin * 2);
+    const left = Math.max(margin, Math.min(rect.right - width, vw - width - margin));
+    const maxHeight = Math.max(180, vh - rect.bottom - margin - 8);
+    setAccountMenuCoords({
+      left,
+      top: rect.bottom + 8,
+      width,
+      maxHeight,
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    updateAccountMenuPosition();
+  }, [menuOpen, updateAccountMenuPosition]);
+
   useEffect(() => {
     if (!menuOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
+    const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
-      if (menuOpen && menuContainerRef.current && !menuContainerRef.current.contains(target)) {
+      if (
+        !menuContainerRef.current?.contains(target) &&
+        !accountDropdownRef.current?.contains(target)
+      ) {
         setMenuOpen(false);
       }
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMenuOpen(false);
+        accountTriggerRef.current?.focus();
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKey);
+    const handleReposition = (e: Event) => {
+      if (e.type === 'scroll' && accountDropdownRef.current?.contains(e.target as Node)) {
+        return;
+      }
+      updateAccountMenuPosition();
     };
-  }, [menuOpen]);
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, { capture: true });
+    };
+  }, [menuOpen, updateAccountMenuPosition]);
 
   const filteredSets = useMemo(() => {
     const q = deckQuery.trim().toLowerCase();
@@ -390,7 +436,7 @@ export const AppShell: React.FC = () => {
           className="pointer-events-auto"
           onBrowseOffline={() => navigate('/lessons')}
         />
-        <header className="pointer-events-auto mt-[max(0.5rem,env(safe-area-inset-top))] mx-3 sm:mx-6 md:mx-auto md:w-[calc(100%-3rem)] max-w-5xl max-w-full overflow-hidden h-12 sm:h-13 liquid-glass rounded-full pl-2.5 pr-2 sm:px-3.5 flex items-center justify-between gap-2">
+        <header className="pointer-events-auto mt-[max(0.5rem,env(safe-area-inset-top))] mx-3 sm:mx-6 md:mx-auto md:w-[calc(100%-3rem)] max-w-5xl overflow-hidden h-12 sm:h-13 liquid-glass rounded-full pl-2.5 pr-2 sm:px-3.5 flex items-center justify-between gap-2">
           <NavLink to="/" className="inline-flex items-center focus-visible:outline-none shrink-0 min-w-0">
             <Logo
               size="sm"
@@ -459,7 +505,7 @@ export const AppShell: React.FC = () => {
       {/* Right Workspace Column */}
       <div className="relative z-10 flex-1 lg:pl-76 flex flex-col min-w-0">
         {/* Desktop Quiet Utility Strip (sticky in flow so it never overlaps PageHeader) */}
-        <div className="hidden lg:flex lg:flex-col sticky top-0 z-20 backdrop-blur-md bg-[#F2F2F7]/75 dark:bg-[#050B16]/75">
+        <div className="hidden lg:flex lg:flex-col sticky top-0 z-40 backdrop-blur-md bg-[#F2F2F7]/75 dark:bg-[#050B16]/75">
           <OfflineBanner onBrowseOffline={() => navigate('/lessons')} />
           <header className="flex items-center justify-end gap-2.5 px-8 pt-4 pb-2.5">
             <Link
@@ -503,6 +549,7 @@ export const AppShell: React.FC = () => {
             {/* User Avatar & Consolidated Account Dropdown */}
             <div className="relative" ref={menuContainerRef}>
               <button
+                ref={accountTriggerRef}
                 type="button"
                 onClick={() => {
                   setBellOpen(false);
@@ -525,85 +572,99 @@ export const AppShell: React.FC = () => {
                 <ChevronDown className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300 shrink-0" aria-hidden="true" />
               </button>
 
-              {menuOpen && (
-                <div
-                  role="menu"
-                  className="animate-pop origin-top-right absolute right-0 mt-2 w-64 rounded-[24px] liquid-glass-strong overflow-hidden z-40"
-                >
-                  <div className="px-4 py-3 border-b border-slate-900/10 dark:border-white/10">
-                    <p className="text-xs font-bold text-slate-950 dark:text-white truncate">
-                      {displayName}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Grade 12 · {profile?.course || 'Physics 1'}
-                    </p>
-                  </div>
-
-                  <div className="p-1.5 space-y-0.5">
-                    <Link
-                      to="/profile"
-                      role="menuitem"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
-                    >
-                      <span>Profile &amp; Course</span>
-                      <User className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                    </Link>
-                    <Link
-                      to="/profile?tab=reminders"
-                      role="menuitem"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
-                    >
-                      <span>Reminder Settings</span>
-                      <Settings className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                    </Link>
-                    <Link
-                      to="/checklist"
-                      role="menuitem"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
-                    >
-                      <span>Study Week Checklist</span>
-                      <CheckSquare className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                    </Link>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        handleToggleTheme();
-                        setMenuOpen(false);
-                      }}
-                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                    >
-                      <span>{darkMode ? 'Light Glass' : 'Dark Glass'}</span>
-                      {darkMode ? (
-                        <Sun className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                      ) : (
-                        <Moon className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                      )}
-                    </button>
-                    <div className="px-2 pt-1">
-                      <PWAInstallButton compact />
+              {menuOpen &&
+                accountMenuCoords &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                  <div
+                    ref={accountDropdownRef}
+                    role="menu"
+                    aria-label="Account menu"
+                    style={{
+                      position: 'fixed',
+                      left: `${accountMenuCoords.left}px`,
+                      top: `${accountMenuCoords.top}px`,
+                      width: `${accountMenuCoords.width}px`,
+                      maxHeight: `${accountMenuCoords.maxHeight}px`,
+                      zIndex: 1200,
+                    }}
+                    className="animate-pop origin-top-right rounded-[24px] bg-white/[0.98] dark:bg-neutral-900/[0.98] backdrop-blur-xl border border-stone-200/90 dark:border-neutral-700/80 overflow-y-auto overscroll-contain shadow-2xl"
+                  >
+                    <div className="px-4 py-3 border-b border-slate-900/10 dark:border-white/10">
+                      <p className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                        {displayName}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Grade 12 · {profile?.course || 'Physics 1'}
+                      </p>
                     </div>
-                  </div>
 
-                  <div className="p-1.5 pt-0">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        void signOutUser();
-                      }}
-                      className="liquid-btn-secondary w-full flex items-center justify-between px-3.5 py-2.5 rounded-[16px] text-sm font-semibold transition-all cursor-pointer"
-                    >
-                      <span>Sign Out</span>
-                      <LogOut className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              )}
+                    <div className="p-1.5 space-y-0.5">
+                      <Link
+                        to="/profile"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
+                      >
+                        <span>Profile &amp; Course</span>
+                        <User className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                      </Link>
+                      <Link
+                        to="/profile?tab=reminders"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
+                      >
+                        <span>Reminder Settings</span>
+                        <Settings className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                      </Link>
+                      <Link
+                        to="/checklist"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors"
+                      >
+                        <span>Study Week Checklist</span>
+                        <CheckSquare className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                      </Link>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          handleToggleTheme();
+                          setMenuOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        <span>{darkMode ? 'Light Glass' : 'Dark Glass'}</span>
+                        {darkMode ? (
+                          <Sun className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                        ) : (
+                          <Moon className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                        )}
+                      </button>
+                      <div className="px-2 pt-1">
+                        <PWAInstallButton compact />
+                      </div>
+                    </div>
+
+                    <div className="p-1.5 pt-0">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void signOutUser();
+                        }}
+                        className="liquid-btn-secondary w-full flex items-center justify-between px-3.5 py-2.5 rounded-[16px] text-sm font-semibold transition-all cursor-pointer"
+                      >
+                        <span>Sign Out</span>
+                        <LogOut className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>,
+                  document.body
+                )}
             </div>
           </header>
         </div>

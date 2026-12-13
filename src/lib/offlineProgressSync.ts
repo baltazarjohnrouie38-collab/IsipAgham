@@ -518,7 +518,7 @@ export async function enqueueOfflineProgressMutation(params: {
       type: 'ISIPAGHAM_QUEUE_PROGRESS_MUTATION',
       mutation,
     },
-    Boolean(getTargetWorker)
+    true
   );
 
   const reg = await ensureFirebaseSyncWorker();

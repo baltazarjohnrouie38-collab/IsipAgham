@@ -903,8 +903,8 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
 
               return (
                 <Card key={mat.id} className="space-y-3.5">
-                  <div className="flex items-start justify-between gap-3 min-w-0">
-                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                  <div className="flex flex-col min-[460px]:flex-row min-[460px]:items-start justify-between gap-2.5 min-w-0">
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1 w-full">
                       {mat.previewImageUrl && (
                         <button
                           type="button"
@@ -932,7 +932,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center justify-end gap-1 shrink-0 self-end min-[460px]:self-start">
                       <Button
                         variant="ghost"
                         size="sm"

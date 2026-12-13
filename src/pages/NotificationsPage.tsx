@@ -21,6 +21,7 @@ import {
 import { playUiSound } from '../lib/sound';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { MathInline } from '../components/ui/MathText';
 
 function formatNotifAge(ts: number): string {
   const mins = Math.max(0, Math.round((Date.now() - ts) / 60000));
@@ -313,7 +314,7 @@ export const NotificationsPage: React.FC = () => {
                             : 'font-semibold text-slate-800 dark:text-neutral-200'
                         }`}
                       >
-                        {notif.title}
+                        <MathInline text={notif.title} />
                       </p>
                       <ChevronRight
                         className="h-4 w-4 text-slate-400 dark:text-neutral-500 shrink-0 mt-1"
@@ -322,7 +323,7 @@ export const NotificationsPage: React.FC = () => {
                     </div>
 
                     <p className="text-sm text-slate-600 dark:text-neutral-300 leading-relaxed">
-                      {notif.message}
+                      <MathInline text={notif.message} />
                     </p>
 
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-xs text-slate-500 dark:text-neutral-400">

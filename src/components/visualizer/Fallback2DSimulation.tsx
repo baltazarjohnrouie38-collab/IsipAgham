@@ -327,22 +327,39 @@ export const Fallback2DSimulation: React.FC<Fallback2DSimulationProps> = ({
           `Period T = ${period.toFixed(2)} s`,
         ]);
       } else if (sceneId === 'p1-collisions') {
-        const m1 = num(paramValues, 'm1', 3);
-        const m2 = num(paramValues, 'm2', 2);
+        const m1 = Math.max(0.1, num(paramValues, 'm1', 3));
+        const m2 = Math.max(0.1, num(paramValues, 'm2', 2));
         const v1 = num(paramValues, 'v1', 5);
         const v2 = num(paramValues, 'v2', -2);
+        const isElastic = paramValues?.collisionType !== 'inelastic';
+        const totalP = m1 * v1 + m2 * v2;
+        const v1After = isElastic
+          ? ((m1 - m2) * v1 + 2 * m2 * v2) / (m1 + m2)
+          : totalP / (m1 + m2);
+        const v2After = isElastic
+          ? ((m2 - m1) * v2 + 2 * m1 * v1) / (m1 + m2)
+          : totalP / (m1 + m2);
+
         const cy = groundY - 22;
         const phase = (t % 4) / 4;
         const hitAt = 0.45;
-        const xMid = w * 0.48;
-        const pos1 =
-          phase < hitAt
-            ? xMid - (hitAt - phase) * 320 * (0.4 + Math.abs(v1) * 0.08)
-            : xMid - (phase - hitAt) * 180;
-        const pos2 =
-          phase < hitAt
-            ? xMid + (hitAt - phase) * 260 * (0.4 + Math.abs(v2) * 0.08)
-            : xMid + (phase - hitAt) * 260;
+        const xMid = w * 0.5;
+        const pxPerVel = 34;
+
+        let pos1: number;
+        let pos2: number;
+        if (phase < hitAt) {
+          const dtBefore = (hitAt - phase) * 4;
+          const sepScale = Math.max(1.2, Math.abs(v1 - v2) * 0.45);
+          pos1 = xMid - 22 - dtBefore * pxPerVel * Math.max(0.8, Math.abs(v1) / sepScale + 0.6);
+          pos2 = xMid + 22 + dtBefore * pxPerVel * Math.max(0.8, Math.abs(v2) / sepScale + 0.6);
+        } else {
+          const dtAfter = (phase - hitAt) * 4;
+          pos1 = xMid - 22 + v1After * pxPerVel * dtAfter * 0.65;
+          pos2 = xMid + 22 + v2After * pxPerVel * dtAfter * 0.65;
+        }
+        pos1 = Math.max(40, Math.min(w - 40, pos1));
+        pos2 = Math.max(40, Math.min(w - 40, pos2));
 
         ctx.strokeStyle = mutedColor;
         ctx.lineWidth = 2;
@@ -352,12 +369,12 @@ export const Fallback2DSimulation: React.FC<Fallback2DSimulationProps> = ({
         ctx.stroke();
 
         ctx.fillStyle = '#2563eb';
-        ctx.fillRect(pos1 - 24, cy - 18, 44, 36);
+        ctx.fillRect(pos1 - 22, cy - 18, 44, 36);
         ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(pos2 - 20, cy - 18, 44, 36);
+        ctx.fillRect(pos2 - 22, cy - 18, 44, 36);
         drawHudBadge(w, [
-          `m₁=${m1}kg (v₁=${v1} m/s)  m₂=${m2}kg (v₂=${v2} m/s)`,
-          `p(total) = ${(m1 * v1 + m2 * v2).toFixed(1)} kg·m/s`,
+          `${isElastic ? 'Elastic' : 'Inelastic'} · m₁=${m1}kg (v₁'=${v1After.toFixed(1)})  m₂=${m2}kg (v₂'=${v2After.toFixed(1)})`,
+          `p(total) = ${totalP.toFixed(1)} kg·m/s`,
         ]);
       } else if (sceneId === 'p1-circular' || sceneId === 'p2-orbit' || sceneId === 'p1-torque') {
         const cx = w * 0.48;

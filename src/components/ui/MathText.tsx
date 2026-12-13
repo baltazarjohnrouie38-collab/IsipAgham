@@ -277,8 +277,8 @@ export function expandFlattenedMarkdownTables(raw: string): string {
 
     // Case 1: Single-line flattened table containing divider (e.g. "### Comparison Table | A | B | | :--- | :--- | | 1 | 2 |")
     const divMatch = !isMarkdownTableDivider(trimmed)
-      ? trimmed.match(/\|(?:\s*:?-{2,}:?\s*\|){2,}/) ||
-        trimmed.match(/\|[ \t]*:?-{2,}:?[ \t]*\|[ \t]*:?-{2,}:?[ \t]*\|/)
+      ? trimmed.match(/\|(?:\s*:?-{1,}:?\s*\|){2,}/) ||
+        trimmed.match(/\|[ \t]*:?-{1,}:?[ \t]*\|[ \t]*:?-{1,}:?[ \t]*\|/)
       : null;
 
     if (divMatch) {
@@ -298,26 +298,32 @@ export function expandFlattenedMarkdownTables(raw: string): string {
         : [];
 
       if (lead && !/^#{1,4}$/.test(lead)) {
-        outputLines.push(lead);
-      } else if (firstCellList.length === colCount + 1) {
+        outputLines.push(
+          lead.length <= 60 && !/[.:!?]$/.test(lead) && !lead.startsWith('#')
+            ? `### ${lead}`
+            : lead
+        );
+      } else if (
+        firstCellList.length === colCount + 1 &&
+        !firstCellList.slice(1).every((c) => /^:?-{1,}:?$/.test(c))
+      ) {
         const prefixHashes = /^#{1,4}$/.test(lead) ? `${lead} ` : '### ';
         outputLines.push(`${prefixHashes}${firstCellList[0]}`);
         rawChunks[0] = `| ${firstCellList.slice(1).join(' | ')} |`;
       }
 
-      let buf = '';
+      const cellQueue: string[] = [];
       for (const chunk of rawChunks) {
         const cleanChunk = chunk.replace(/^\|+/, '').replace(/\|+$/, '').trim();
-        if (!cleanChunk && !buf) continue;
-        buf = buf ? `${buf} | | ${cleanChunk}` : cleanChunk;
-        const candidate = `| ${buf} |`;
-        if (parseMarkdownTableCells(candidate).length >= colCount) {
-          outputLines.push(candidate);
-          buf = '';
+        if (!cleanChunk) continue;
+        const cells = cleanChunk.split('|').map((c) => c.trim());
+        cellQueue.push(...cells);
+        while (cellQueue.length >= colCount) {
+          outputLines.push(`| ${cellQueue.splice(0, colCount).join(' | ')} |`);
         }
       }
-      if (buf) {
-        outputLines.push(`| ${buf} |`);
+      if (cellQueue.length > 0) {
+        outputLines.push(`| ${cellQueue.join(' | ')} |`);
       }
       continue;
     }
@@ -372,7 +378,7 @@ export function isMarkdownTableDivider(line: string): boolean {
     .slice(1, -1)
     .split('|')
     .map((c) => c.trim());
-  return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+  return cells.length > 0 && cells.every((c) => /^:?-{1,}:?$/.test(c));
 }
 
 export function parseMarkdownTableCells(line: string): string[] {

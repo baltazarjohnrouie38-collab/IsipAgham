@@ -45,7 +45,7 @@ const OfflineGuestLessonShell: React.FC<{ children: React.ReactNode }> = ({ chil
       />
       <div className="fixed top-0 inset-x-0 z-30 pointer-events-none">
         <OfflineBanner className="pointer-events-auto" />
-        <header className="pointer-events-auto mx-3 sm:mx-6 md:mx-auto md:w-[calc(100%-3rem)] max-w-5xl mt-[max(0.5rem,env(safe-area-inset-top))] min-h-[48px] py-1.5 max-w-full liquid-glass rounded-full px-2.5 sm:px-4 flex items-center justify-between gap-2">
+        <header className="pointer-events-auto mx-3 sm:mx-6 md:mx-auto md:w-[calc(100%-3rem)] max-w-5xl mt-[max(0.5rem,env(safe-area-inset-top))] min-h-[48px] py-1.5 liquid-glass rounded-full px-2.5 sm:px-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <Link
               to="/"

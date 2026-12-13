@@ -85,6 +85,7 @@ export const TimerTab: React.FC<TimerTabProps> = ({ sessions = [] }) => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savingPrefs, setSavingPrefs] = useState(false);
+  const [elapsedFocusSec, setElapsedFocusSec] = useState(0);
 
   const elapsedFocusSecRef = useRef(0);
 
@@ -130,38 +131,42 @@ export const TimerTab: React.FC<TimerTabProps> = ({ sessions = [] }) => {
   useEffect(() => {
     if (!running) return;
     const interval = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setRunning(false);
-          if (soundCue) {
-            playCompletionChime();
-            triggerVibrationCue();
-          }
-          if (mode === 'focus') {
-            const studied = elapsedFocusSecRef.current || workMin * 60;
-            elapsedFocusSecRef.current = 0;
-            void completeFocusSession(studied);
-            setMode('break');
-            return breakMin * 60;
-          } else {
-            setStatusMsg('Break complete! Ready for your next Physics focus block.');
-            setMode('focus');
-            return workMin * 60;
-          }
-        }
-        if (mode === 'focus') {
-          elapsedFocusSecRef.current += 1;
-        }
-        return prev - 1;
-      });
+      setSecondsLeft((prev) => Math.max(0, prev - 1));
+      if (mode === 'focus') {
+        elapsedFocusSecRef.current += 1;
+        setElapsedFocusSec((prev) => prev + 1);
+      }
     }, 1000);
 
     return () => window.clearInterval(interval);
-  }, [running, mode, workMin, breakMin, soundCue]);
+  }, [running, mode]);
+
+  useEffect(() => {
+    if (!running || secondsLeft > 0) return;
+
+    setRunning(false);
+    if (soundCue) {
+      playCompletionChime();
+      triggerVibrationCue();
+    }
+    if (mode === 'focus') {
+      const studied = elapsedFocusSecRef.current || workMin * 60;
+      elapsedFocusSecRef.current = 0;
+      setElapsedFocusSec(0);
+      void completeFocusSession(studied);
+      setMode('break');
+      setSecondsLeft(breakMin * 60);
+    } else {
+      setStatusMsg('Break complete! Ready for your next Physics focus block.');
+      setMode('focus');
+      setSecondsLeft(workMin * 60);
+    }
+  }, [running, secondsLeft, mode, workMin, breakMin, soundCue]);
 
   const handleModeSwitch = (nextMode: 'focus' | 'break') => {
     setRunning(false);
     elapsedFocusSecRef.current = 0;
+    setElapsedFocusSec(0);
     setMode(nextMode);
     setSecondsLeft((nextMode === 'focus' ? workMin : breakMin) * 60);
     setStatusMsg(null);
@@ -170,6 +175,7 @@ export const TimerTab: React.FC<TimerTabProps> = ({ sessions = [] }) => {
   const handleReset = () => {
     setRunning(false);
     elapsedFocusSecRef.current = 0;
+    setElapsedFocusSec(0);
     setSecondsLeft((mode === 'focus' ? workMin : breakMin) * 60);
   };
 
@@ -381,14 +387,15 @@ export const TimerTab: React.FC<TimerTabProps> = ({ sessions = [] }) => {
                 Reset
               </Button>
 
-              {mode === 'focus' && elapsedFocusSecRef.current >= 60 && (
+              {mode === 'focus' && elapsedFocusSec >= 60 && (
                 <Button
                   variant="secondary"
                   size="lg"
                   icon={<CheckCircle2 className="h-5 w-5" />}
                   onClick={() => {
-                    const studied = elapsedFocusSecRef.current;
+                    const studied = elapsedFocusSecRef.current || elapsedFocusSec;
                     elapsedFocusSecRef.current = 0;
+                    setElapsedFocusSec(0);
                     setRunning(false);
                     void completeFocusSession(studied);
                     setSecondsLeft(workMin * 60);
