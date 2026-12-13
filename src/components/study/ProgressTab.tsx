@@ -202,6 +202,17 @@ export const ProgressTab: React.FC<ProgressTabProps> = ({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-neutral-100">
+            Progress Dashboard
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-neutral-400">
+            Study streak, daily goal, course mastery, badges, and quiz history
+          </p>
+        </div>
+      </div>
+
       {/* KPI Summary Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Card padding="sm" className="space-y-1 min-w-0">

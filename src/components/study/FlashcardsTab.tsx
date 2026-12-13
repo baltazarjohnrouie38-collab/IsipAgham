@@ -1343,7 +1343,7 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
                 : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100'
             }`}
           >
-            Saved Sets ({studySets.length})
+            Saved Study Sets ({studySets.length})
           </button>
         </div>
       </Card>
@@ -1420,6 +1420,14 @@ export const FlashcardsTab: React.FC<FlashcardsTabProps> = ({
         </div>
       ) : viewMode === 'sets' ? (
         <div key="sets" className="animate-enter space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-neutral-100">
+              Saved Study Sets ({studySets.length})
+            </h2>
+            <Button variant="outline" size="sm" onClick={onGoToMaterials}>
+              Upload Notes
+            </Button>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {(showAllSets ? studySets : studySets.slice(0, 6)).map((set) => {
               const setDue = set.flashcards.filter(

@@ -183,7 +183,7 @@ export const SceneScenarioStudio: React.FC<SceneScenarioStudioProps> = ({
             ? String(num)
             : Number(num.toFixed(2)).toString()
           : String(val);
-        return `${formatted}${spec.unit ? ` ${spec.unit}` : ''}`;
+        return `${formatted}${spec.unit ? ` ${spec.unit.replace(/\$/g, '')}` : ''}`;
       })
       .filter(Boolean)
       .join(' • ');
@@ -285,13 +285,19 @@ export const SceneScenarioStudio: React.FC<SceneScenarioStudioProps> = ({
                 >
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300">
                     <MathInline text={spec.label} />
-                    {spec.unit ? ` (${spec.unit})` : ''}
+                    {spec.unit ? (
+                      <>
+                        {' ('}
+                        <MathInline text={spec.unit} />
+                        {')'}
+                      </>
+                    ) : null}
                   </label>
 
                   {spec.type === 'select' ? (
                     <Select
                       compact
-                      aria-label={spec.label}
+                      aria-label={spec.label.replace(/\$/g, '')}
                       value={String(currentVal)}
                       onChange={(e) => handleParamChange(spec.key, e.target.value)}
                     >
@@ -313,8 +319,13 @@ export const SceneScenarioStudio: React.FC<SceneScenarioStudioProps> = ({
                         className="w-full min-h-[36px] rounded-lg border border-stone-200 dark:border-neutral-700 bg-[#FAF9F6] dark:bg-neutral-950 px-2.5 text-sm font-bold text-slate-900 dark:text-neutral-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                       <p className="text-[10px] text-slate-400 dark:text-neutral-500 tabular-nums">
-                        Range: {spec.customMin ?? spec.min} to {spec.customMax ?? spec.max}{' '}
-                        {spec.unit || ''}
+                        Range: {spec.customMin ?? spec.min} to {spec.customMax ?? spec.max}
+                        {spec.unit ? (
+                          <>
+                            {' '}
+                            <MathInline text={spec.unit} />
+                          </>
+                        ) : null}
                       </p>
                     </>
                   )}

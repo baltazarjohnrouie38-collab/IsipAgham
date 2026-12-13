@@ -66,19 +66,20 @@ function normalizeReviewerContent(raw: string): string {
   text = text
     .split('\n')
     .map((line) => {
-      if (
-        isMarkdownTableRow(line) &&
-        /(?:resistance|R_\{?eq\}?|R_p)/i.test(line) &&
-        /R_1\s*\+\s*R_2/.test(line)
-      ) {
-        return line
-          .replace(/\$1\/R_1\s*\+\s*1\/R_2\$/g, '$(1/R_1 + 1/R_2)^{-1}$')
-          .replace(
-            /\$\\frac\{1\}\{R_1\}\s*\+\s*\\frac\{1\}\{R_2\}\$/g,
-            '$\\left(\\frac{1}{R_1} + \\frac{1}{R_2}\\right)^{-1}$'
-          );
-      }
-      return line;
+      const t = line.trim();
+      const looksLikeCircuitLine =
+        isMarkdownTableRow(line) ||
+        /(?:parallel|resistance|R_\{?(?:eq|tot|total|p)\}?)/i.test(t);
+      if (!looksLikeCircuitLine) return line;
+      return line
+        .replace(
+          /\$\s*1\s*\/\s*R_1\s*\+\s*1\s*\/\s*R_2(\s*\+\s*(?:\\dots|\.\.\.|1\s*\/\s*R_3))?\s*\$/g,
+          (_m, tail = '') => `$(1/R_1 + 1/R_2${tail})^{-1}$`
+        )
+        .replace(
+          /\$\s*\\frac\{1\}\{R_1\}\s*\+\s*\\frac\{1\}\{R_2\}(\s*\+\s*(?:\\dots|\.\.\.|\\frac\{1\}\{R_3\}))?\s*\$/g,
+          (_m, tail = '') => `$\\left(\\frac{1}{R_1} + \\frac{1}{R_2}${tail}\\right)^{-1}$`
+        );
     })
     .join('\n');
 

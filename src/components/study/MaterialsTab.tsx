@@ -903,8 +903,8 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
 
               return (
                 <Card key={mat.id} className="space-y-3.5">
-                  <div className="flex flex-col min-[460px]:flex-row min-[460px]:items-start justify-between gap-2.5 min-w-0">
-                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1 w-full">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 min-w-0">
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                       {mat.previewImageUrl && (
                         <button
                           type="button"
@@ -923,7 +923,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                         <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-neutral-100 line-clamp-2 break-words">
                           {mat.title}
                         </h3>
-                        <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums break-words">
+                        <p className="text-xs text-slate-500 dark:text-neutral-400 tabular-nums leading-normal">
                           {mat.course} · {mat.sourceType.toUpperCase()}
                           {mat.previewImageUrl
                             ? ' · Image Saved'
@@ -932,7 +932,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-end gap-1 shrink-0 self-end min-[460px]:self-start">
+                    <div className="flex items-center justify-end gap-1 shrink-0 self-end sm:self-start whitespace-nowrap">
                       <Button
                         variant="ghost"
                         size="sm"

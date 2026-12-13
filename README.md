@@ -7,7 +7,7 @@
 
 ## Application Overview
 
-IsipAgham brings together DepEd Grade 12 Physics curriculum lessons, an interactive 3D simulation lab, an AI Physics Assistant, an automated study-set generator (Reviewer, Flashcards, and Quizzes), a formula bank, and focused study-tracking tools inside a unified web and installable mobile experience.
+IsipAgham brings together DepEd Grade 12 Physics curriculum lessons, an interactive 3D simulation lab, an AI Physics Assistant, **Saved Study Sets** (Reviewer, Flashcards, and Quizzes), a **Spaced-Repetition Schedule**, a **Pomodoro Timer**, a **Progress Dashboard**, **Text-to-Speech**, **Dark Mode**, and an opt-in **Leaderboard** inside a unified web and installable mobile experience.
 
 ---
 
@@ -42,17 +42,17 @@ Each lesson includes:
 - **Document Upload & Learning-Material Processing (`/study?tab=materials`)**:
   - Upload `.pdf`, `.pptx`, `.docx`, `.txt`, `.md`, `.csv`, photo notes (`.png`, `.jpg`, `.jpeg`, `.webp` via Gemini OCR), or paste study text directly.
   - Redacts common email addresses and Philippine mobile numbers server-side before Gemini processing.
-- **Reviewer, Flashcards & Quiz Generation (`/study`)**:
-  - Generates structured **Markdown + KaTeX Reviewers** (with normalized equations and comparison tables), **SM-2 Spaced Repetition Flashcards** (4-rating **Again / Hard / Good / Easy**, SM-2 Schedule Horizon & Priority Radar, card add/edit/delete, set renaming), and **Mixed Quizzes** (**MCQ**, **True/False**, **Short Answer** with explanations and XP rewards).
+- **Saved Study Sets, Spaced-Repetition Schedule, Reviewers & Quizzes (`/study`)**:
+  - Generates structured **Markdown + KaTeX Reviewers** (with normalized equations and comparison tables), **SM-2 Flashcards** (4-rating **Again / Hard / Good / Easy**, card add/edit/delete, set renaming), a **7-day Spaced-Repetition Schedule** (`/study?tab=schedule`), **Saved Study Sets** management (`/study?tab=flashcards&view=sets` + desktop sidebar quick-jump), and **Mixed Quizzes** (**MCQ**, **True/False**, **Short Answer** with explanations and XP rewards).
 - **Interactive Lab & 3D Physics Visualizers (`/visualizer`, `/study?tab=interactive`)**:
   - **18 interactive Three.js 3D simulations** (`7` Physics 1, `6` Physics 2, `5` Physics 3) with automatic WebGL/2D fallback rendering, parameter sliders, live physical readouts, and **Scenario Studio** cloud saving (`visualizerScenarios`).
-- **Pomodoro Timer, Student Dashboard & Achievements (`/study?tab=timer`, `/`, `/profile`, `/checklist`)**:
-  - Adjustable focus/break Pomodoro timer with audio/vibration cues and session logging (`studySessions`).
-  - Student dashboard (`HomePage`), XP & daily study goal tracking, daily streak counter, 12 unlockable achievement badges (`achievements.ts`), **Physics Master Tier** visual progress bar (`PhysicsMasterProgress`), and Study Checklist (`ChecklistPage`).
-- **Natural Text-to-Speech**:
-  - Server-side `/api/tts` supporting **ElevenLabs** (when configured) and **Gemini TTS** (`gemini-3.8-flash-lite-tts` / `gemini-3.8-flash-tts`) with clean math-to-speech normalization and automatic browser **Web Speech API** fallback.
-- **Notifications, Dark Mode & Leaderboard (`/notifications`, `/profile`)**:
-  - Persistent light/dark theme (`ThemeContext`), in-app notification feed + Web Push via **Firebase Cloud Messaging (`public/firebase-messaging-sw.js`)**, and an **opt-in Global Leaderboard** (Weekly and All-Time XP).
+- **Pomodoro Timer & Progress Dashboard (`/study?tab=timer`, `/study?tab=progress`, `/`, `/profile`, `/checklist`)**:
+  - **Pomodoro Timer**: Adjustable focus/break durations saved to your profile, Calm Full-Screen countdown ring, audio/vibration completion cues, and session logging (`studySessions`).
+  - **Progress Dashboard**: Student home overview (`HomePage`) and Study Studio **Progress Dashboard** tracking daily study goals, streaks, XP, Physics 1–3 completion bars, 12 unlockable achievement badges (`achievements.ts`), quiz score history, **Physics Master Tier** progress (`PhysicsMasterProgress`), and the Study Checklist (`ChecklistPage`).
+- **Text-to-Speech**:
+  - Server-side `/api/tts` supporting **ElevenLabs** (when configured) and **Gemini TTS** (`gemini-3.8-flash-lite-tts` / `gemini-3.8-flash-tts`) with clean math-to-speech normalization and automatic browser **Web Speech API** fallback across lessons, flashcards, reviewers, and AI chat.
+- **Dark Mode, Notifications & Leaderboard (`/notifications`, `/profile`, `/study?tab=progress`)**:
+  - Persistent **Dark Mode** / Light Mode (`ThemeContext`), in-app notification feed + Web Push via **Firebase Cloud Messaging (`public/firebase-messaging-sw.js`)**, and an **opt-in Leaderboard** (Weekly and All-Time XP, RA 10173 compliant).
 - **Offline PWA & Downloadable 66-Lesson Pack**:
   - Installable Web App (`vite-plugin-pwa`, `manifest.webmanifest`) with an enhanced `OfflineBanner` showing cached counts by course, download speed/progress, and a **Download All Lessons** offline study pack stored locally alongside queued IndexedDB + Background Sync progress updates.
 

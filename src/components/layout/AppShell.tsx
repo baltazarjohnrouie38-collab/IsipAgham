@@ -332,9 +332,12 @@ export const AppShell: React.FC = () => {
         {/* Scrollable Saved Study Sets Quick-Jump List */}
         <div className="mt-4 pt-3.5 border-t border-slate-900/10 dark:border-white/10 flex-1 flex flex-col min-h-0 px-3">
           <div className="flex items-center justify-between px-2 mb-1.5">
-            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-              Saved study sets
-            </span>
+            <Link
+              to="/study?tab=flashcards&view=sets"
+              className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-[#007AFF] dark:hover:text-sky-300 transition-colors"
+            >
+              Saved Study Sets
+            </Link>
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -586,9 +589,9 @@ export const AppShell: React.FC = () => {
                       top: `${accountMenuCoords.top}px`,
                       width: `${accountMenuCoords.width}px`,
                       maxHeight: `${accountMenuCoords.maxHeight}px`,
-                      zIndex: 1200,
+                      zIndex: 9999,
                     }}
-                    className="animate-pop origin-top-right rounded-[24px] bg-white/[0.98] dark:bg-neutral-900/[0.98] backdrop-blur-xl border border-stone-200/90 dark:border-neutral-700/80 overflow-y-auto overscroll-contain shadow-2xl"
+                    className="animate-pop origin-top-right rounded-[24px] bg-white dark:bg-neutral-900 border border-stone-200 dark:border-neutral-700 overflow-y-auto overscroll-contain shadow-2xl"
                   >
                     <div className="px-4 py-3 border-b border-slate-900/10 dark:border-white/10">
                       <p className="text-xs font-bold text-slate-950 dark:text-white truncate">
@@ -636,7 +639,7 @@ export const AppShell: React.FC = () => {
                         }}
                         className="w-full flex items-center justify-between px-3 py-2.5 rounded-[14px] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
                       >
-                        <span>{darkMode ? 'Light Glass' : 'Dark Glass'}</span>
+                        <span>{darkMode ? 'Light Mode' : 'Dark Mode'}</span>
                         {darkMode ? (
                           <Sun className="h-4 w-4 text-slate-400" aria-hidden="true" />
                         ) : (

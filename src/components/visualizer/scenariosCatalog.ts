@@ -162,7 +162,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       },
       {
         key: 'mu',
-        label: 'Friction Coeff (μ_k)',
+        label: 'Friction Coeff ($\\mu_k$)',
         unit: '',
         type: 'number',
         min: 0,
@@ -676,7 +676,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       {
         key: 'radiusRe',
         label: 'Orbital Radius',
-        unit: 'R_E',
+        unit: '$R_E$',
         type: 'number',
         min: 1.2,
         max: 3.5,
@@ -688,7 +688,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       {
         key: 'planetMassMult',
         label: 'Planet Mass',
-        unit: 'M_E',
+        unit: '$M_E$',
         type: 'number',
         min: 0.5,
         max: 3.0,
@@ -722,7 +722,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
         id: 'orb-diwata',
         sceneId: 'p2-orbit',
         title: 'Diwata-2 Microsatellite (620 km)',
-        summary: 'Philippine 50 kg Earth-observation satellite at 1.10 R_E.',
+        summary: 'Philippine 50 kg Earth-observation satellite at 1.10 $R_E$.',
         params: { radiusRe: 1.1, planetMassMult: 1.0, satMass: 50 },
       },
       {
@@ -736,7 +736,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
         id: 'orb-geo',
         sceneId: 'p2-orbit',
         title: 'Weather Geostationary (35,786 km)',
-        summary: '3000 kg weather satellite at 6.61 R_E matching Earth rotation (24 h).',
+        summary: '3000 kg weather satellite at 6.61 $R_E$ matching Earth rotation (24 h).',
         params: { radiusRe: 6.61, planetMassMult: 1.0, satMass: 3000 },
       },
     ],
@@ -846,7 +846,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
     params: [
       {
         key: 'f1',
-        label: 'Input Force (F_1)',
+        label: 'Input Force ($F_1$)',
         unit: 'N',
         type: 'number',
         min: 20,
@@ -858,7 +858,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       },
       {
         key: 'a1',
-        label: 'Input Area (A_1)',
+        label: 'Input Area ($A_1$)',
         unit: 'm²',
         type: 'number',
         min: 0.02,
@@ -870,7 +870,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       },
       {
         key: 'a2',
-        label: 'Output Area (A_2)',
+        label: 'Output Area ($A_2$)',
         unit: 'm²',
         type: 'number',
         min: 0.2,
@@ -924,7 +924,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
     params: [
       {
         key: 'v1',
-        label: 'Inlet Speed (v_1)',
+        label: 'Inlet Speed ($v_1$)',
         unit: 'm/s',
         type: 'number',
         min: 0.5,
@@ -936,7 +936,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       },
       {
         key: 'r1',
-        label: 'Wide Radius (r_1)',
+        label: 'Wide Radius ($r_1$)',
         unit: 'm',
         type: 'number',
         min: 0.35,
@@ -948,7 +948,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       },
       {
         key: 'r2',
-        label: 'Throat Radius (r_2)',
+        label: 'Throat Radius ($r_2$)',
         unit: 'm',
         type: 'number',
         min: 0.15,
@@ -1028,7 +1028,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       },
       {
         key: 'l0',
-        label: 'Initial Length (L_0)',
+        label: 'Initial Length ($L_0$)',
         unit: 'm',
         type: 'number',
         min: 1,
@@ -1102,7 +1102,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
     params: [
       {
         key: 'tHot',
-        label: 'Hot Reservoir (T_H)',
+        label: 'Hot Reservoir ($T_H$)',
         unit: 'K',
         type: 'number',
         min: 420,
@@ -1114,7 +1114,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       },
       {
         key: 'tCold',
-        label: 'Cold Reservoir (T_C)',
+        label: 'Cold Reservoir ($T_C$)',
         unit: 'K',
         type: 'number',
         min: 200,
@@ -1180,7 +1180,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
     params: [
       {
         key: 'q1',
-        label: 'Charge 1 (q_1)',
+        label: 'Charge 1 ($q_1$)',
         unit: 'μC',
         type: 'number',
         min: -6,
@@ -1192,7 +1192,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       },
       {
         key: 'q2',
-        label: 'Charge 2 (q_2)',
+        label: 'Charge 2 ($q_2$)',
         unit: 'μC',
         type: 'number',
         min: -6,
@@ -1283,7 +1283,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       },
       {
         key: 'r1',
-        label: 'Resistor 1 (R_1)',
+        label: 'Resistor 1 ($R_1$)',
         unit: 'Ω',
         type: 'number',
         min: 2,
@@ -1295,7 +1295,7 @@ export const SCENE_SCENARIO_SCHEMAS: Record<string, SceneScenarioSchema> = {
       },
       {
         key: 'r2',
-        label: 'Resistor 2 (R_2)',
+        label: 'Resistor 2 ($R_2$)',
         unit: 'Ω',
         type: 'number',
         min: 2,

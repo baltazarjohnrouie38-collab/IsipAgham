@@ -299,11 +299,11 @@ export function CourseDropdown<T extends string = string>({
               top: coords.top !== undefined ? `${coords.top}px` : undefined,
               bottom: coords.bottom !== undefined ? `${coords.bottom}px` : undefined,
               maxHeight: `${coords.maxHeight}px`,
-              zIndex: 1200,
+              zIndex: 9999,
             }}
             className={`animate-pop ${
               coords.placement === 'top' ? 'origin-bottom' : 'origin-top'
-            } rounded-[22px] bg-white/[0.98] dark:bg-neutral-900/[0.98] backdrop-blur-xl border border-stone-200/90 dark:border-neutral-700/80 p-1.5 shadow-xl overflow-y-auto overscroll-contain`}
+            } rounded-[22px] bg-white dark:bg-neutral-900 border border-stone-200 dark:border-neutral-700 p-1.5 shadow-2xl overflow-y-auto overscroll-contain`}
           >
             {options.map((opt, idx) => {
               const isSelected = opt.value === value;

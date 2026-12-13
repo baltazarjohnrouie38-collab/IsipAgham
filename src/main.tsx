@@ -6,30 +6,53 @@ import './index.css';
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
     const hadControllerAtBoot = Boolean(navigator.serviceWorker.controller);
-    const reloadFlagKey = 'isipagham_sw_reloaded';
+    const reloadTsKey = 'isipagham_sw_reload_ts';
     let refreshing = false;
 
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const triggerReloadOnce = () => {
       if (!hadControllerAtBoot || refreshing) return;
       try {
-        if (window.sessionStorage.getItem(reloadFlagKey)) return;
-        window.sessionStorage.setItem(reloadFlagKey, '1');
+        const lastReload = Number(window.sessionStorage.getItem(reloadTsKey) || '0');
+        if (Number.isFinite(lastReload) && Date.now() - lastReload < 15000) {
+          return;
+        }
+        window.sessionStorage.setItem(reloadTsKey, String(Date.now()));
       } catch {
         // Ignore sessionStorage restrictions
       }
       refreshing = true;
       window.location.reload();
-    });
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', triggerReloadOnce);
+
+    const activateWaitingWorker = (registration: ServiceWorkerRegistration) => {
+      if (registration.waiting) {
+        registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+      registration.addEventListener('updatefound', () => {
+        const installing = registration.installing;
+        if (!installing) return;
+        installing.addEventListener('statechange', () => {
+          if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+            installing.postMessage({ type: 'SKIP_WAITING' });
+          }
+        });
+      });
+    };
 
     registerSW({
       immediate: true,
       onRegisteredSW(_swUrl, registration) {
-        if (!registration || typeof registration.update !== 'function') return;
+        if (!registration) return;
+        activateWaitingWorker(registration);
+        if (typeof registration.update !== 'function') return;
         const checkForUpdate = () => {
           void registration.update().catch(() => undefined);
         };
         checkForUpdate();
         window.addEventListener('focus', checkForUpdate);
+        window.addEventListener('online', checkForUpdate);
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') {
             checkForUpdate();

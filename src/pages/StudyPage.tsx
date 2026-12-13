@@ -187,7 +187,7 @@ export const StudyPage: React.FC = () => {
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
         title="Study Studio"
-        subtitle="Active recall flashcards, SM-2 spaced repetition forecast, AI notes, labs & progress"
+        subtitle="Active recall flashcards, Saved Study Sets, Spaced-Repetition Schedule, Pomodoro Timer, Progress Dashboard & Leaderboard"
         action={
           <Link to="/checklist">
             <Button
@@ -237,7 +237,7 @@ export const StudyPage: React.FC = () => {
         >
           <CalendarClock className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="xl:whitespace-nowrap">
-            SM-2 Schedule{dueCount > 0 ? ` (${dueCount})` : ''}
+            Spaced-Repetition{dueCount > 0 ? ` (${dueCount})` : ''}
           </span>
         </button>
 
@@ -270,7 +270,7 @@ export const StudyPage: React.FC = () => {
           }`}
         >
           <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="xl:whitespace-nowrap">Practice &amp; Rank</span>
+          <span className="xl:whitespace-nowrap">Practice &amp; Progress</span>
         </button>
       </div>
 
@@ -285,8 +285,8 @@ export const StudyPage: React.FC = () => {
             [
               { key: 'quiz', label: 'Quizzes', Icon: HelpCircle },
               { key: 'interactive', label: 'Interactive Labs', Icon: FlaskConical },
-              { key: 'timer', label: 'Focus Timer', Icon: Clock },
-              { key: 'progress', label: 'Progress & Leaderboard', Icon: Trophy },
+              { key: 'timer', label: 'Pomodoro Timer', Icon: Clock },
+              { key: 'progress', label: 'Progress Dashboard & Leaderboard', Icon: Trophy },
             ] as const
           ).map(({ key, label, Icon }) => {
             const active = practiceSubTab === key;

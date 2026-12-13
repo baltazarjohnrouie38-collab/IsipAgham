@@ -79,12 +79,22 @@ export async function showDueCardsNotification(
     };
   }
 
-  const title = customTitle || 'IsipAgham Study Reminder';
-  const body =
+  const stripPlainMath = (raw: string): string =>
+    raw
+      .replace(/\\text\{([^{}]*)\}/g, '$1')
+      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '$1/$2')
+      .replace(/\$\$/g, '')
+      .replace(/\$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const title = stripPlainMath(customTitle || 'IsipAgham Study Reminder');
+  const body = stripPlainMath(
     customBody ||
-    (dueCount > 0
-      ? `You have ${dueCount} physics flashcard${dueCount === 1 ? '' : 's'} due for spaced-repetition review today.`
-      : 'Time for your daily Grade 12 Physics study session!');
+      (dueCount > 0
+        ? `You have ${dueCount} physics flashcard${dueCount === 1 ? '' : 's'} due for spaced-repetition review today.`
+        : 'Time for your daily Grade 12 Physics study session!')
+  );
   const targetUrl = notifId
     ? `/notifications?notif=${encodeURIComponent(notifId)}`
     : '/notifications';

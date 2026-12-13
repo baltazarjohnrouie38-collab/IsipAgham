@@ -257,13 +257,25 @@ export function expandFlattenedMarkdownTables(raw: string): string {
   const inputLines = masked.split('\n');
   const outputLines: string[] = [];
 
-  const splitLeadFromPipe = (line: string): { lead: string; rest: string } => {
+  const splitLeadFromPipe = (
+    line: string
+  ): { proseLead: string; hashesLead: string; rest: string } => {
     const firstPipe = line.indexOf('|');
-    if (firstPipe <= 0) return { lead: '', rest: line.trim() };
-    return {
-      lead: line.slice(0, firstPipe).trim(),
-      rest: line.slice(firstPipe).trim(),
-    };
+    if (firstPipe <= 0) return { proseLead: '', hashesLead: '', rest: line.trim() };
+    const rawLead = line.slice(0, firstPipe).trim();
+    const rest = line.slice(firstPipe).trim();
+    if (/^#{1,4}$/.test(rawLead)) {
+      return { proseLead: '', hashesLead: `${rawLead} `, rest };
+    }
+    const trailingHashes = rawLead.match(/^(.*?)\s+(#{1,4})$/);
+    if (trailingHashes) {
+      return {
+        proseLead: trailingHashes[1].trim(),
+        hashesLead: `${trailingHashes[2]} `,
+        rest,
+      };
+    }
+    return { proseLead: rawLead, hashesLead: '', rest };
   };
 
   for (let i = 0; i < inputLines.length; i += 1) {
@@ -275,7 +287,7 @@ export function expandFlattenedMarkdownTables(raw: string): string {
       continue;
     }
 
-    // Case 1: Single-line flattened table containing divider (e.g. "### Comparison Table | A | B | | :--- | :--- | | 1 | 2 |")
+    // Case 1: Single-line flattened table containing divider (e.g. "### |Comparison Table | Property | ... | | :--- | :--- | :--- |")
     const divMatch = !isMarkdownTableDivider(trimmed)
       ? trimmed.match(/\|(?:\s*:?-{1,}:?\s*\|){2,}/) ||
         trimmed.match(/\|[ \t]*:?-{1,}:?[ \t]*\|[ \t]*:?-{1,}:?[ \t]*\|/)
@@ -289,7 +301,7 @@ export function expandFlattenedMarkdownTables(raw: string): string {
           .split('|')
           .filter((c) => c.trim().length > 0).length
       );
-      const { lead, rest } = splitLeadFromPipe(trimmed);
+      const { proseLead, hashesLead, rest } = splitLeadFromPipe(trimmed);
       const rawChunks = rest.split(/\|[ \t]*\|/);
       const firstCellList = rawChunks[0]
         ? parseMarkdownTableCells(
@@ -297,18 +309,19 @@ export function expandFlattenedMarkdownTables(raw: string): string {
           )
         : [];
 
-      if (lead && !/^#{1,4}$/.test(lead)) {
+      if (proseLead) {
         outputLines.push(
-          lead.length <= 60 && !/[.:!?]$/.test(lead) && !lead.startsWith('#')
-            ? `### ${lead}`
-            : lead
+          proseLead.length <= 60 && !/[.:!?]$/.test(proseLead) && !proseLead.startsWith('#')
+            ? `${hashesLead || '### '}${proseLead}`
+            : proseLead
         );
-      } else if (
+      }
+
+      if (
         firstCellList.length === colCount + 1 &&
         !firstCellList.slice(1).every((c) => /^:?-{1,}:?$/.test(c))
       ) {
-        const prefixHashes = /^#{1,4}$/.test(lead) ? `${lead} ` : '### ';
-        outputLines.push(`${prefixHashes}${firstCellList[0]}`);
+        outputLines.push(`${hashesLead || '### '}${firstCellList[0]}`);
         rawChunks[0] = `| ${firstCellList.slice(1).join(' | ')} |`;
       }
 
@@ -328,18 +341,36 @@ export function expandFlattenedMarkdownTables(raw: string): string {
       continue;
     }
 
-    // Case 2: Multi-line table whose header row had a heading or label jammed before the first '|'
+    // Case 2: Multi-line table whose header row had a heading/title jammed before '|' or as an extra leading cell
     if (
       i + 1 < inputLines.length &&
       isMarkdownTableDivider(inputLines[i + 1]) &&
-      !isMarkdownTableRow(trimmed) &&
       trimmed.includes('|')
     ) {
-      const { lead, rest } = splitLeadFromPipe(trimmed);
-      if (lead && rest.endsWith('|')) {
-        outputLines.push(lead);
-        outputLines.push(rest);
-        continue;
+      const divColCount = parseMarkdownTableCells(inputLines[i + 1]).length;
+      const { proseLead, hashesLead, rest } = splitLeadFromPipe(trimmed);
+      const normalizedRest = rest.endsWith('|') ? rest : `${rest} |`;
+      const headerCells = isMarkdownTableRow(normalizedRest)
+        ? parseMarkdownTableCells(normalizedRest)
+        : [];
+
+      if (proseLead || hashesLead || headerCells.length === divColCount + 1) {
+        if (proseLead) {
+          outputLines.push(
+            proseLead.length <= 60 && !/[.:!?]$/.test(proseLead) && !proseLead.startsWith('#')
+              ? `${hashesLead || '### '}${proseLead}`
+              : proseLead
+          );
+        }
+        if (headerCells.length === divColCount + 1) {
+          outputLines.push(`${hashesLead || '### '}${headerCells[0]}`);
+          outputLines.push(`| ${headerCells.slice(1).join(' | ')} |`);
+          continue;
+        }
+        if (rest.endsWith('|')) {
+          outputLines.push(rest);
+          continue;
+        }
       }
     }
 

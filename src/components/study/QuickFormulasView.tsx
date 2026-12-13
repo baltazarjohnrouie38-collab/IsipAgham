@@ -368,11 +368,11 @@ export const QuickFormulasView: React.FC<QuickFormulasViewProps> = ({
                   bottom:
                     searchMenuCoords.bottom !== undefined ? `${searchMenuCoords.bottom}px` : undefined,
                   maxHeight: `${searchMenuCoords.maxHeight}px`,
-                  zIndex: 1200,
+                  zIndex: 9999,
                 }}
                 className={`animate-pop ${
                   searchMenuCoords.placement === 'top' ? 'origin-bottom' : 'origin-top'
-                } rounded-[22px] bg-white/[0.98] dark:bg-neutral-900/[0.98] backdrop-blur-xl border border-stone-200/90 dark:border-neutral-700/80 p-1.5 shadow-2xl overflow-y-auto overscroll-contain`}
+                } rounded-[22px] bg-white dark:bg-neutral-900 border border-stone-200 dark:border-neutral-700 p-1.5 shadow-2xl overflow-y-auto overscroll-contain`}
               >
                 {searchMatches.length === 0 ? (
                   <div className="px-3.5 py-4 text-center space-y-1">

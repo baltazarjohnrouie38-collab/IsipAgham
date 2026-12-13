@@ -229,8 +229,8 @@ export const AuthPage: React.FC = () => {
               <p className="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-950 dark:text-white">
                 Let&apos;s get started!
               </p>
-              <p className="text-sm text-slate-600 dark:text-slate-300/80">
-                Free Grade 12 Physics 1–3 lessons, 3D labs &amp; flashcards
+              <p className="text-sm text-slate-600 dark:text-slate-300/80 leading-relaxed">
+                Free Grade 12 Physics 1–3 lessons, 3D labs, AI tutor, Pomodoro Timer, Spaced-Repetition Schedule, Progress Dashboard, Saved Study Sets, Text-to-Speech, Dark Mode &amp; Leaderboard
               </p>
             </div>
 

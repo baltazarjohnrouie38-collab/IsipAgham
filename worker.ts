@@ -718,10 +718,6 @@ function normalizeReviewerMarkdown(raw: string): string {
           .split("|")
           .every((c) => /^:?-{1,}:?$/.test(c.trim()));
       if (isPureDiv) return line;
-      const divMatch =
-        t.match(/\|(?:\s*:?-{1,}:?\s*\|){2,}/) ||
-        t.match(/\|[ \t]*:?-{1,}:?[ \t]*\|[ \t]*:?-{1,}:?[ \t]*\|/);
-      if (!divMatch) return line;
 
       const mathTokens: string[] = [];
       const maskedLine = t.replace(/(\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g, (m) => {
@@ -729,8 +725,26 @@ function normalizeReviewerMarkdown(raw: string): string {
         mathTokens.push(m);
         return tok;
       });
+      const divMatch =
+        maskedLine.match(/\|(?:\s*:?-{1,}:?\s*\|){2,}/) ||
+        maskedLine.match(/\|[ \t]*:?-{1,}:?[ \t]*\|[ \t]*:?-{1,}:?[ \t]*\|/);
+      if (!divMatch) return line;
+
       const firstPipe = maskedLine.indexOf("|");
-      const lead = firstPipe > 0 ? maskedLine.slice(0, firstPipe).trim() : "";
+      const rawLead = firstPipe > 0 ? maskedLine.slice(0, firstPipe).trim() : "";
+      let proseLead = "";
+      let hashesLead = "";
+      if (/^#{1,4}$/.test(rawLead)) {
+        hashesLead = `${rawLead} `;
+      } else if (rawLead) {
+        const trailingHashes = rawLead.match(/^(.*?)\s+(#{1,4})$/);
+        if (trailingHashes) {
+          proseLead = trailingHashes[1].trim();
+          hashesLead = `${trailingHashes[2]} `;
+        } else {
+          proseLead = rawLead;
+        }
+      }
       const rest = firstPipe > 0 ? maskedLine.slice(firstPipe).trim() : maskedLine;
       const colCount = Math.max(
         2,
@@ -748,18 +762,18 @@ function normalizeReviewerMarkdown(raw: string): string {
             .map((c) => c.trim())
         : [];
       const out: string[] = [];
-      if (lead && !/^#{1,4}$/.test(lead)) {
+      if (proseLead) {
         out.push(
-          lead.length <= 60 && !/[.:!?]$/.test(lead) && !lead.startsWith("#")
-            ? `### ${lead}`
-            : lead
+          proseLead.length <= 60 && !/[.:!?]$/.test(proseLead) && !proseLead.startsWith("#")
+            ? `${hashesLead || "### "}${proseLead}`
+            : proseLead
         );
-      } else if (
+      }
+      if (
         firstCells.length === colCount + 1 &&
         !firstCells.slice(1).every((c) => /^:?-{1,}:?$/.test(c))
       ) {
-        const prefixHashes = /^#{1,4}$/.test(lead) ? `${lead} ` : "### ";
-        out.push(`${prefixHashes}${firstCells[0]}`);
+        out.push(`${hashesLead || "### "}${firstCells[0]}`);
         chunks[0] = `| ${firstCells.slice(1).join(" | ")} |`;
       }
 
@@ -786,19 +800,20 @@ function normalizeReviewerMarkdown(raw: string): string {
   text = text
     .split("\n")
     .map((line) => {
-      if (
-        line.trim().startsWith("|") &&
-        /(?:resistance|R_\{?eq\}?|R_p)/i.test(line) &&
-        /R_1\s*\+\s*R_2/.test(line)
-      ) {
-        return line
-          .replace(/\$1\/R_1\s*\+\s*1\/R_2\$/g, "$(1/R_1 + 1/R_2)^{-1}$")
-          .replace(
-            /\$\\frac\{1\}\{R_1\}\s*\+\s*\\frac\{1\}\{R_2\}\$/g,
-            "$\\left(\\frac{1}{R_1} + \\frac{1}{R_2}\\right)^{-1}$"
-          );
-      }
-      return line;
+      const t = line.trim();
+      const looksLikeCircuitLine =
+        t.startsWith("|") ||
+        /(?:parallel|resistance|R_\{?(?:eq|tot|total|p)\}?)/i.test(t);
+      if (!looksLikeCircuitLine) return line;
+      return line
+        .replace(
+          /\$\s*1\s*\/\s*R_1\s*\+\s*1\s*\/\s*R_2(\s*\+\s*(?:\\dots|\.\.\.|1\s*\/\s*R_3))?\s*\$/g,
+          (_m, tail = "") => `$(1/R_1 + 1/R_2${tail})^{-1}$`
+        )
+        .replace(
+          /\$\s*\\frac\{1\}\{R_1\}\s*\+\s*\\frac\{1\}\{R_2\}(\s*\+\s*(?:\\dots|\.\.\.|\\frac\{1\}\{R_3\}))?\s*\$/g,
+          (_m, tail = "") => `$\\left(\\frac{1}{R_1} + \\frac{1}{R_2}${tail}\\right)^{-1}$`
+        );
     })
     .join("\n");
 

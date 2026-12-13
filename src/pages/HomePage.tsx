@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Bell,
@@ -14,6 +14,7 @@ import {
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
+  Layers,
   NotebookPen,
   Plus,
   Presentation,
@@ -166,6 +167,7 @@ export const HomePage: React.FC = () => {
     openBellWithNotification,
   } = useNotifications();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [promptInput, setPromptInput] = useState('');
@@ -237,6 +239,10 @@ export const HomePage: React.FC = () => {
       });
     }
   }, []);
+
+  useEffect(() => {
+    setSourceMenuOpen(false);
+  }, [location.pathname, location.search]);
 
   useLayoutEffect(() => {
     if (!sourceMenuOpen) return;
@@ -436,11 +442,11 @@ export const HomePage: React.FC = () => {
                     bottom:
                       sourceMenuCoords.bottom !== undefined ? `${sourceMenuCoords.bottom}px` : undefined,
                     maxHeight: `${sourceMenuCoords.maxHeight}px`,
-                    zIndex: 1200,
+                    zIndex: 9999,
                   }}
                   className={`animate-pop ${
                     sourceMenuCoords.placement === 'top' ? 'origin-bottom-left' : 'origin-top-left'
-                  } rounded-[22px] bg-white/[0.98] dark:bg-neutral-900/[0.98] backdrop-blur-xl border border-stone-200/90 dark:border-neutral-700/80 shadow-2xl overflow-y-auto overscroll-contain text-left`}
+                  } rounded-[22px] bg-white dark:bg-neutral-900 border border-stone-200 dark:border-neutral-700 shadow-2xl overflow-y-auto overscroll-contain text-left`}
                 >
                   <div className="px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500">
                     Import Notes &amp; Docs
@@ -499,9 +505,24 @@ export const HomePage: React.FC = () => {
                         onClick: () => navigate('/lessons'),
                       },
                       {
-                        label: 'SM-2 Review Schedule',
+                        label: 'Saved Study Sets',
+                        icon: <Layers className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />,
+                        onClick: () => navigate('/study?tab=flashcards&view=sets'),
+                      },
+                      {
+                        label: 'Spaced-Repetition Schedule',
                         icon: <CalendarClock className="h-4 w-4 text-[#007AFF] dark:text-sky-400" aria-hidden="true" />,
                         onClick: () => navigate('/study?tab=schedule'),
+                      },
+                      {
+                        label: 'Pomodoro Timer',
+                        icon: <Clock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />,
+                        onClick: () => navigate('/study?tab=timer'),
+                      },
+                      {
+                        label: 'Progress Dashboard & Leaderboard',
+                        icon: <Trophy className="h-4 w-4 text-amber-500 dark:text-amber-400" aria-hidden="true" />,
+                        onClick: () => navigate('/study?tab=progress'),
                       },
                       {
                         label: 'Scientific Calculator',
@@ -658,7 +679,7 @@ export const HomePage: React.FC = () => {
               )}
               <Link to="/study?tab=timer">
                 <Button variant="outline" size="sm" icon={<Clock className="h-4 w-4" />}>
-                  Focus Timer
+                  Pomodoro Timer
                 </Button>
               </Link>
             </div>
@@ -680,7 +701,7 @@ export const HomePage: React.FC = () => {
             <div className="flex items-center gap-2">
               <CalendarClock className="h-4.5 w-4.5 text-[#007AFF] dark:text-sky-400 shrink-0" aria-hidden="true" />
               <h2 className="font-display text-base font-bold text-slate-950 dark:text-white">
-                SM-2 Review Radar
+                Spaced-Repetition Schedule
               </h2>
             </div>
             <Link
@@ -776,7 +797,7 @@ export const HomePage: React.FC = () => {
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
-                Study Sets ({studySets.length})
+                Saved Study Sets ({studySets.length})
               </button>
               <button
                 type="button"
@@ -889,7 +910,7 @@ export const HomePage: React.FC = () => {
             <div className="flex items-center gap-2">
               <TrophyGraphicIcon className="h-5 w-5 shrink-0" />
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-neutral-100">
-                Leadership Board
+                Leaderboard
               </h2>
             </div>
             <Link
